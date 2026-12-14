@@ -5,7 +5,8 @@ import { bitllesEnCami, Field, initPhysics, launchFromInput, prediuTrajectoria, 
 import { GestFx } from './game/gest-fx';
 import { GameScene } from './game/scene';
 import { SwipeInput } from './game/input';
-import { aplaudiments, cheer, knock, unlockAudio, vibrate } from './game/feedback';
+import { Tentineig } from './game/tentineig';
+import { aplaudiments, batec, cheer, knock, unlockAudio, vibrate } from './game/feedback';
 import { LESSONS, type Lesson } from './game/tutorial';
 import { PAGINES, questionari, type Pregunta } from './game/regles';
 import { clubIcon } from './game/art';
@@ -38,6 +39,8 @@ type Phase = 'menu' | 'card' | 'aim' | 'flight' | 'result' | 'end';
 
 let scene: GameScene;
 let field: Field;
+let tensio = new Tentineig();
+const movimentReduit = matchMedia('(prefers-reduced-motion: reduce)');
 const swipe = new SwipeInput(stage);
 const fx = new GestFx($<HTMLCanvasElement>('fx'));
 /** Feedback del gest: última previsió (es deixa atenuada durant el vol) i esglaó de força (per a la vibració). */
@@ -585,6 +588,7 @@ function showResult(r: TiradaResult) {
   ].filter(Boolean).join(' · ');
   hud.toast.innerHTML = `<b>${title}</b><small>${extra}</small>`;
   hud.toast.className = `toast show ${big ? 'big' : ''}`;
+  if (big && tensio.activat) aplaudiments();
   if (big) { cheer(r.bitllaOr); vibrate([30, 60, 30, 60, 60]); }
 }
 
@@ -747,6 +751,7 @@ swipe.onRelease = (input) => {
   S.phase = 'flight';
   S.acc = 0;
   S.slowBudget = 1.6;
+  tensio = new Tentineig();
   S.clubWasAir = true;
   swipe.enabled = false;
   // La guia queda atenuada durant el vol per comparar-la amb la traça real.
@@ -816,8 +821,14 @@ function frame(now: number) {
     if (live && S.clubWasAir && !live.airborne) { S.clubWasAir = false; knock(0.3, 0.7); }
 
     scene.sync(ps, clubs, S.pubilla, field.down(), S.t);
-    const camMode = S.phase === 'aim' ? 'aim' : club && club.z > 2.2 ? 'follow' : 'pins';
-    scene.updateCamera(camMode, club, dt);
+    const suspens = S.phase === 'flight' && !field.settled() ? tensio.actualitza(field.tilts(), field.time) : null;
+    if (suspens?.batec) {
+      batec(suspens.intensitat);
+      vibrate(12);
+    }
+    const detall = suspens && !movimentReduit.matches ? ps[suspens.index] : null;
+    const camMode = S.phase === 'aim' ? 'aim' : !detall && club && club.z > 2.2 ? 'follow' : 'pins';
+    scene.updateCamera(camMode, club, dt, false, detall);
 
     // Transportador.
     if (wobble >= 0 && ps[wobble]) {
@@ -827,7 +838,7 @@ function frame(now: number) {
       hud.prot.style.transform = `translate(${sp.x - 50}px, ${sp.y - 90}px)`;
       const a = tilts[wobble];
       hud.prot.innerHTML = `<svg viewBox="0 0 100 100"><path d="M50 90 L50 20" stroke="#fff" stroke-width="1.5" opacity=".5"/><path d="M50 90 L99.5 40.5" stroke="var(--gold)" stroke-width="2" stroke-dasharray="4 3"/><path d="M50 90 L${50 + 70 * Math.sin((a * Math.PI) / 180)} ${90 - 70 * Math.cos((a * Math.PI) / 180)}" stroke="${a > 45 ? 'var(--danger)' : '#fff'}" stroke-width="4" stroke-linecap="round"/></svg><b>${(90 - a).toFixed(0)}°</b>`;
-      if (Math.floor(S.t * 12) % 2 === 0) vibrate(4);
+      if (!detall && Math.floor(S.t * 12) % 2 === 0) vibrate(4);
     } else hud.prot.hidden = true;
 
     if (S.phase === 'flight' && field.settled()) {

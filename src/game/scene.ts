@@ -324,7 +324,7 @@ export class GameScene {
   }
 
   /** Càmera: `aim` darrere la línia, `follow` darrere del bitllot, `pins` a prop de la plantada. */
-  updateCamera(mode: CameraMode, club: BodyState | undefined, dt: number, snap = false) {
+  updateCamera(mode: CameraMode, club: BodyState | undefined, dt: number, snap = false, detall?: BodyState | null) {
     this.mode = mode;
     const d = this.distance;
     const pos = new THREE.Vector3();
@@ -333,10 +333,14 @@ export class GameScene {
     else if (mode === 'follow' && club) {
       pos.set(club.x * 0.6, Math.max(0.9, club.y + 0.55), Math.max(2.1, club.z + 2.4));
       look.set(club.x * 0.3, 0.2, Math.min(club.z - 3, -0.1));
+    } else if (detall) {
+      // Enquadra tota la bitlla, amb marge perquè pugui caure cap a qualsevol costat.
+      pos.set(detall.x + 0.42, 0.59, detall.z + 1.75);
+      look.set(detall.x, 0.22, detall.z);
     } else pos.set(0.55, 0.95, 2.0);
     const k = snap ? 1 : 1 - Math.exp(-dt * (mode === 'follow' ? 6 : 3));
     // A l'hora d'apuntar, més teleobjectiu com més lluny: les bitlles s'han de veure bé a 11,5 m.
-    const fov = mode === 'aim' ? Math.max(22, 40 - d * 1.6) : 36;
+    const fov = mode === 'aim' ? Math.max(22, 40 - d * 1.6) : detall ? 26 : 36;
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov += (fov - this.camera.fov) * k;
       this.camera.updateProjectionMatrix();

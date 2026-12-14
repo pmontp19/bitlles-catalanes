@@ -66,3 +66,21 @@ export function aplaudiments() {
     cop.start(ctx.currentTime + i * .04 + Math.random() * .08);
   }
 }
+
+// Doble batec curt, amb un harmònic audible als altaveus del mòbil.
+export function batec(intensitat: number) {
+  if (!ctx || ctx.state !== 'running') return;
+  for (const retard of [0, 0.14]) {
+    const t = ctx.currentTime + retard;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(retard ? 170 : 195, t);
+    o.frequency.exponentialRampToValueAtTime(74, t + 0.11);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime((0.105 + 0.075 * intensitat) * (retard ? 0.62 : 1), t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.15);
+  }
+}
