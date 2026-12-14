@@ -72,6 +72,31 @@ describe('física', () => {
     } finally { f.free(); }
   });
 
+  it('amorteix el balanceig petit sense fer caure la bitlla al cap de sis segons', () => {
+    const f = new Field(D);
+    try {
+      f.plant();
+      f.throwClub({ aim: -.15, power: .75, spin: 0 }, BITLLOTS.alzina);
+      for (let i = 0; i < 120 * 8; i++) {
+        f.step();
+        if (f.time >= 2.5) expect(f.tilts()[5]).toBeLessThan(3);
+      }
+    } finally { f.free(); }
+  });
+
+  it('deixa seguir el torn amb una bitlla estable sobre una altra', () => {
+    const f = new Field(D);
+    try {
+      f.plant();
+      f.throwClub({ aim: .11, power: .75, spin: 0 }, BITLLOTS.alzina);
+      while (!f.settled()) f.step();
+      expect(f.tilts()[2]).toBeGreaterThan(65);
+      expect(f.tilts()[2]).toBeLessThan(80);
+      expect(f.down().filter(Boolean)).toHaveLength(2);
+      expect(f.time).toBeLessThan(4);
+    } finally { f.free(); }
+  });
+
   it('és determinista', () => {
     const t = [{ input: { aim: 0.2, power: 0.7, spin: 0.4 }, spec: BITLLOTS.boix }];
     expect(simulateThrows(D, t)).toEqual(simulateThrows(D, t));

@@ -3,7 +3,7 @@ import { Field, STEP } from './physics';
 import { BITLLOTS } from './rules';
 import type { GameScene } from './scene';
 
-export const tiradaMostra = { aim: .06, power: .65, spin: 0 };
+export const tiradaMostra = { aim: -.04, power: .775, spin: 0 };
 export const instantFoto = 5.3;
 
 const views: Record<string, [number, number, number, number, number, number]> = {

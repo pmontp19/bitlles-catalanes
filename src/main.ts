@@ -780,7 +780,8 @@ swipe.onRelease = (input) => {
   S.inputs.push(input);
   S.phase = 'flight';
   S.acc = 0;
-  S.slowBudget = 1.6;
+  S.slowBudget = movimentReduit.matches ? 0 : 0.45;
+  S.timeScale = 1;
   tensio = new Tentineig();
   S.clubWasAir = true;
   swipe.enabled = false;
@@ -822,9 +823,15 @@ function frame(now: number) {
     const tilts = field.tilts();
     let wobble = -1;
     if (S.phase === 'flight' && S.slowBudget > 0) {
-      tilts.forEach((a, i) => { if (field.pins[i] && a > 33 && a < 57) wobble = i; });
+      tilts.forEach((a, i) => {
+        const pin = field.pins[i];
+        if (!pin || a <= 33 || a >= 57 || pin.isSleeping()) return;
+        // Una bitlla apuntalada pot quedar dins la franja sense estar caient.
+        const w = pin.angvel();
+        if (Math.hypot(w.x, w.z) > 0.25) wobble = i;
+      });
     }
-    const target = wobble >= 0 ? 0.2 : 1;
+    const target = wobble >= 0 ? 0.55 : 1;
     S.timeScale += (target - S.timeScale) * Math.min(1, dt * 10);
     if (wobble >= 0) S.slowBudget -= dt;
     // El recompte queda fix mentre apuntem o mostrem el resultat.

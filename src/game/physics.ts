@@ -109,6 +109,7 @@ export class Field {
   time = 0;
   private throwTime = 0;
   private quietSteps = 0;
+  private references = new Map<RAPIER.RigidBody, BodyState>();
 
   constructor(public distance: number) {
     this.world = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 });
@@ -122,6 +123,7 @@ export class Field {
     for (const p of this.pins) if (p) this.world.removeRigidBody(p);
     for (const c of this.clubs) this.world.removeRigidBody(c.body);
     this.quietSteps = 0;
+    this.references.clear();
     this.pins.length = 0;
     this.clubs.length = 0;
     PIN_LAYOUT.forEach(([x, z], i) => {
@@ -157,6 +159,7 @@ export class Field {
     this.clubs.push({ body, spec, curve: l.curveAccel, airborne: true });
     this.throwTime = this.time;
     this.quietSteps = 0;
+    this.references.clear();
     return body;
   }
 
@@ -169,6 +172,10 @@ export class Field {
       c.body.applyImpulse({ x: (c.curve + this.wind) * m * STEP, y: 0, z: 0 }, true);
     }
     this.world.step();
+    // Resistència al rodolament del sauló. Només dissipa el moviment residual
+    // en contacte amb el terra, sense frenar el vol ni els cops forts.
+    for (const pin of this.pins) if (pin) this.dissipa(pin, true);
+    for (const c of this.clubs) if (!c.airborne) this.dissipa(c.body, false);
     this.time += STEP;
     // Un instant de velocitat zero pot ser només el canvi de sentit d’una oscil·lació.
     this.quietSteps = this.quiet() ? this.quietSteps + 1 : 0;
@@ -210,19 +217,44 @@ export class Field {
     return since >= MAX_THROW_SECONDS || (since >= 0.6 && this.quietSteps * STEP >= 0.4);
   }
 
+  private dissipa(b: RAPIER.RigidBody, pin: boolean) {
+    if (b.isSleeping()) return;
+    const v = b.linvel(), w = b.angvel();
+    const speed = Math.hypot(v.x, v.y, v.z), spin = Math.hypot(w.x, w.y, w.z);
+    const angle = pin ? tiltFromVertical(b.rotation()) : 90;
+    const dreta = angle < 9;
+    if (!dreta && angle < 70) return;
+    if (b.translation().y > (dreta ? .009 : .065)) return;
+    const moviment = Math.max(speed / (dreta ? .26 : .4), spin / (dreta ? 2 : 10));
+    if (moviment >= 1) return;
+    const k = Math.exp(-STEP * 9 * (1 - moviment));
+    b.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, false);
+    b.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, false);
+  }
+
+  // Una peça recolzada pot vibrar entre contactes sense desplaçar-se.
+  // Comparem amb l'inici de la finestra, no amb el fotograma anterior:
+  // així una caiguda lenta o un lliscament acumulen desplaçament.
   private quiet(): boolean {
-    const quiet = (b: RAPIER.RigidBody) => {
+    if (!this.quietSteps) this.references.clear();
+    const quiet = (b: RAPIER.RigidBody, pin: boolean) => {
       if (b.isSleeping()) return true;
-      const v = b.linvel();
-      const w = b.angvel();
-      return Math.hypot(v.x, v.y, v.z) < 0.04 && Math.hypot(w.x, w.y, w.z) < 0.15;
+      const p = b.translation();
+      if (p.y < -1) return true;
+      const v = b.linvel(), w = b.angvel(), q = b.rotation();
+      const tombada = pin && tiltFromVertical(q) > 60;
+      if (Math.hypot(v.x, v.y, v.z) > (tombada ? .12 : .04) ||
+          Math.hypot(w.x, w.y, w.z) > (tombada ? 2 : .15)) return false;
+      const ref = this.references.get(b);
+      if (!ref) {
+        this.references.set(b, { x: p.x, y: p.y, z: p.z, q });
+        return true;
+      }
+      const dot = Math.abs(q.x * ref.q.x + q.y * ref.q.y + q.z * ref.q.z + q.w * ref.q.w);
+      return Math.hypot(p.x - ref.x, p.y - ref.y, p.z - ref.z) < (tombada ? .008 : .003)
+        && dot > Math.cos((tombada ? 4 : .6) * Math.PI / 360);
     };
-    return this.pins.every((b) => {
-      if (!b || b.isSleeping() || b.translation().y < -1) return true;
-      // Si està inclinada i encara pot decidir la puntuació, esperem el repòs de Rapier.
-      const tilt = tiltFromVertical(b.rotation());
-      return (tilt < 5 || tilt > 75) && quiet(b);
-    }) && this.clubs.every((c) => quiet(c.body) || c.body.translation().y < -1);
+    return this.pins.every((b) => !b || quiet(b, true)) && this.clubs.every((c) => quiet(c.body, false));
   }
 
   free() {
