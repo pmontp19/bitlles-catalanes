@@ -2,6 +2,8 @@
 // fons fotogràfic projectat a terra, còdols, pols i postprocessat de càmera (profunditat de camp, gra, vinyeta).
 // Recursos CC0 de Poly Haven a `public/realisme/` (vegeu LLICENCIES.md).
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import materialUrl from '../../models/material.glb?url';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { LANE_WIDTH } from './constants';
@@ -60,46 +62,29 @@ function loadTex(loader: THREE.TextureLoader, file: string, srgb: boolean, repea
   });
 }
 
-/** Perfil visual de la bitlla segons fotos reals (docs/referencies): cos gairebé cilíndric amb ranures de torn,
- *  espatlla, coll estret i cap en bola. Mides del reglament: 510 mm, base 90 mm, cap 65 mm. */
-export function pinProfileDetall(): [number, number][] {
-  const pts: [number, number][] = [[0, 0], [0.044, 0], [0.0455, 0.004]];
-  const grooves = [0.035, 0.15, 0.27];
-  for (let y = 0.01; y <= 0.3; y += 0.005) {
-    let r = 0.0455 - (y / 0.3) * 0.0045;
-    for (const g of grooves) if (Math.abs(y - g) < 0.004) r -= 0.0018;
-    pts.push([r, y]);
-  }
-  for (let k = 1; k <= 12; k++) { // espatlla
-    const t = k / 12;
-    pts.push([0.041 - (0.041 - 0.0205) * (0.5 - 0.5 * Math.cos(t * Math.PI)), 0.3 + t * 0.085]);
-  }
-  pts.push([0.0195, 0.41], [0.02, 0.452]);
-  const cy = 0.4775, R = 0.0325; // cap: bola de 65 mm
-  for (let a = -52; a <= 90; a += 8) {
-    const th = (a * Math.PI) / 180;
-    pts.push([Math.max(0.0005, R * Math.cos(th)), cy + R * Math.sin(th)]);
-  }
-  pts.push([0, 0.51]);
-  return pts;
+// Les textures del joc són CanvasTexture i TextureLoader, amb l'eix V invers al glTF.
+function peça(model: THREE.Group, nom: string): THREE.BufferGeometry {
+  const mesh = model.getObjectByName(nom);
+  if (!(mesh instanceof THREE.Mesh)) throw new Error('Falta la peça ' + nom);
+  const geo: THREE.BufferGeometry = mesh.geometry;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+  return geo;
 }
 
-/** Bitllot en forma de pera (fotos reals): part ampla arrodonida de 80 mm, transició i mànec de 40 mm. */
-export function clubProfileDetall(): [number, number][] {
-  const pts: [number, number][] = [];
-  for (let a = -90; a <= 0; a += 10) { // cul arrodonit
-    const th = (a * Math.PI) / 180;
-    pts.push([0.04 * Math.cos(th), -0.085 + 0.035 * Math.sin(th)]);
+// El pigment conserva la veta i les marques de torn del model, sense una segona malla.
+function pintaBitlla(geo: THREE.BufferGeometry, cap: boolean) {
+  const { position, color } = geo.attributes;
+  const tint = new THREE.Float32BufferAttribute(new Float32Array(position.count * 3), 3);
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    const groc = cap ? y > .427 : y > .399 && y < .403;
+    const vermell = !cap && y > .381 && y < .385;
+    tint.setXYZ(i, color.getX(i) * (groc ? 1.8 : 1),
+      color.getY(i) * (groc ? 1.75 : vermell ? .12 : 1),
+      color.getZ(i) * (groc ? .24 : vermell ? .1 : 1));
   }
-  // Dues incisions fines al cos, espatlla suau i topall arrodonit al cap del mànec.
-  pts.push(
-    [.04, -.055], [.0395, -.037], [.0387, -.036], [.0394, -.035],
-    [.039, -.029], [.0381, -.028], [.0389, -.027], [.038, -.02],
-    [.036, -.009], [.033, 0], [.026, .015], [.022, .027], [.0205, .038],
-    [.02, .06], [.0195, .13], [.02, .14], [.0215, .144], [.022, .148],
-    [.0215, .153], [.019, .157], [.015, .159], [.009, .16], [0, .16],
-  );
-  return pts;
+  geo.setAttribute('color', tint);
 }
 
 /** Decoració sobre la veta de la fusta. El dibuix va del mànec (0) al cul (280 mm). */
@@ -378,7 +363,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   const texturesVilanova = vilanova
     ? Promise.all(['cel-vilanova.jpg', 'bark.jpg', 'leaves.webp', 'twig.webp'].map((file) => loadTex(tl, file, true)))
     : null;
-  const [hdr, pano, tD, tN, tA, wD, wN, wA, fD, fN, fA, entorn] = await Promise.all([
+  const [hdr, pano, tD, tN, tA, wD, wN, wA, fD, fN, fA, entorn, model] = await Promise.all([
     new RGBELoader().loadAsync(BASE + E.hdr),
     vilanova ? null : loadTex(tl, E.pano, true),
     loadTex(tl, E.groundDiffuse, true, 6),
@@ -391,6 +376,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     loadTex(tl, 'ferro_nor_512.jpg', false),
     loadTex(tl, 'ferro_arm_512.jpg', false),
     texturesVilanova,
+    new GLTFLoader().loadAsync(materialUrl),
   ]);
 
   // ---- Llum: la foto il·lumina l'escena; el sol directe fa les ombres ----
@@ -487,51 +473,30 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   const pinMats = tones.map((tone, i) => {
     const off = (t: THREE.Texture) => { const c = t.clone(); c.offset.set(i * 0.17, i * 0.31); c.repeat.set(0.6, 1.2); return c; };
     return new THREE.MeshPhysicalMaterial({
-      map: off(wD), normalMap: off(wN), roughnessMap: off(wA), aoMap: off(wA), color: tone,
+      map: off(wD), normalMap: off(wN), roughnessMap: off(wA), aoMap: off(wA), color: new THREE.Color(tone).multiplyScalar(1.38), vertexColors: true,
       roughness: 0.8, metalness: 0, clearcoat: vilanova ? .12 : .35, clearcoatRoughness: 0.45,
     });
   });
   gs.pinMatFor = (i) => pinMats[i % pinMats.length];
-  const lathe = (p: [number, number][], seg: number) => new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-  gs.pinGeo = lathe(pinProfileDetall(), 40);
-  gs.clubGeo = lathe(clubProfileDetall(), 32);
-  // Les ranures afegeixen vèrtexs. Mapejar per mil·límetres evita estirar la veta al mànec.
-  const { position, uv } = gs.clubGeo.attributes;
-  for (let i = 0; i < position.count; i++) uv.setY(i, (position.getY(i) + .12) / .28);
-  const paint = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
-  // Cap pintat (Vilanova): la part de dalt de la bitlla, de l'espatlla al cap, amb una capa de pintura.
-  const headPts = pinProfileDetall().filter(([, y]) => y >= 0.37 && y < 0.51).map(([r, y]) => [r + 0.0007, y] as [number, number]);
-  const headGeo = lathe([[0, 0.37], ...headPts, [0, 0.5107]], 40);
-  const headPaint = paint(0xf2b705);
-  if (vilanova) {
-    headPaint.map = wD;
-    headPaint.normalMap = wN;
-    headPaint.normalScale.set(0.38, 0.38);
-    headPaint.roughnessMap = wA;
-    headPaint.color.setRGB(1.65, 1.08, 0.085);
-  }
-  // Anelles pintades al coll, com molts jocs reals: vermella i groga.
-  const red = paint(0xb8322a), yellow = paint(0xe0b23a);
-  const band = (y0: number, y1: number) => lathe([[0, y0], [0.0212, y0], [0.0212, y1], [0, y1]].map(([r, y]) => [r + (y > 0.4 ? 0 : 0.0006), y]) as [number, number][], 32);
-  const bandRed = band(0.392, 0.402), bandYellow = band(0.404, 0.409);
+  gs.pinGeo = peça(model.scene, 'Bitlla');
+  gs.clubGeo = peça(model.scene, 'Bitllot');
+  gs.ringGeo = peça(model.scene, 'Anella');
+  pintaBitlla(gs.pinGeo, E.paint === 'cap');
   const ombraCurta = quality === 'baixa';
-  gs.decoratePin = (g) => {
-    if (E.paint === 'cap') {
-      g.add(new THREE.Mesh(headGeo, headPaint));
-    } else {
-      g.add(new THREE.Mesh(bandRed, red), new THREE.Mesh(bandYellow, yellow));
-    }
+  gs.decoratePin = (g, i) => {
+    // Orientacions diferents perquè les osques no es repeteixin en fila.
+    g.children[0].rotation.y = i * 2.4;
     // En qualitat baixa una sola projecció substitueix les ombres del cos, l'anella i la pintura.
     for (const peça of g.children) peça.castShadow = !ombraCurta;
   };
-  gs.ringMat = new THREE.MeshStandardMaterial({ map: fD, normalMap: fN, roughnessMap: fA, metalnessMap: fA, roughness: 1, metalness: 1 });
+  gs.ringMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: fD, normalMap: fN, roughnessMap: fA, metalnessMap: fA, roughness: 1, metalness: 1 });
 
   // ---- Bitllots: vernís setinat, amb la mateixa veta a la mà i en vol ----
   gs.clubMatFor = (color) => {
     const tint = color === BITLLOTS.boix.color ? new THREE.Color(1.65, 1.47, 1.15)
       : color === BITLLOTS.alzina.color ? new THREE.Color(.85, .62, .48) : new THREE.Color(1.16, .97, .81);
     return new THREE.MeshStandardMaterial({
-      map: clubTexture(wD, color), normalMap: wN, normalScale: new THREE.Vector2(.75, .75),
+      vertexColors: true, map: clubTexture(wD, color), normalMap: wN, normalScale: new THREE.Vector2(.75, .75),
       roughnessMap: wA, roughness: .93, color: tint,
     });
   };
@@ -632,9 +597,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
       pinGeo: gs.pinGeo,
       pinMat: pinMats[2],
       ringMat: gs.ringMat,
-      paint,
-      lathe,
-      headGeo,
+      ringGeo: gs.ringGeo,
       quality,
     });
     actualitza = atmosfera(gs, groundMat, focus, quality === 'baixa', panorama);

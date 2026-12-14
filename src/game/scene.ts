@@ -44,6 +44,7 @@ export class GameScene {
   pinGeo: THREE.BufferGeometry = lathe(PIN_PROFILE, 28);
   clubGeo: THREE.BufferGeometry = lathe(CLUB_PROFILE, 24);
   pinMat = new THREE.MeshStandardMaterial({ color: COLORS.pin, roughness: 0.6 });
+  ringGeo: THREE.BufferGeometry = new THREE.CylinderGeometry(.0465, .0465, .022, 28).translate(0, .012, 0);
   ringMat: THREE.Material = new THREE.MeshStandardMaterial({ color: COLORS.ring, roughness: 0.5, metalness: 0.4 });
   // ---- Ganxos per a l'estètica ----
   /** Material de cada bitlla (permet variar-les una a una). */
@@ -204,8 +205,7 @@ export class GameScene {
       const g = new THREE.Group();
       const body = new THREE.Mesh(this.pinGeo, this.pinMatFor(i));
       body.castShadow = body.receiveShadow = true;
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.0465, 0.0465, 0.022, 28), this.ringMat);
-      ring.position.y = 0.012;
+      const ring = new THREE.Mesh(this.ringGeo, this.ringMat);
       ring.castShadow = true;
       g.add(body, ring);
       this.decoratePin(g, i);

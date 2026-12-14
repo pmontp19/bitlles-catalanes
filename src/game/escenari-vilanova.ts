@@ -10,9 +10,7 @@ type Ctx = {
   pinGeo: THREE.BufferGeometry;
   pinMat: THREE.Material;
   ringMat: THREE.Material;
-  paint: (color: number) => THREE.Material;
-  lathe: (p: [number, number][], seg: number) => THREE.BufferGeometry;
-  headGeo: THREE.BufferGeometry;
+  ringGeo: THREE.BufferGeometry;
   quality: 'alta' | 'baixa';
 };
 
@@ -209,17 +207,18 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   root.add(pergola);
 
   // ---- Pistes del costat amb jocs de bitlles (decorat) ----
-  const blue = ctx.paint(0x2f6fb3);
-  const yellow = ctx.paint(0xf2b705);
-  const setOfPins = (cx: number, knocked: boolean, headMat: THREE.Material, seed: number) => {
+  const yellow = ctx.pinGeo;
+  const blue = yellow.clone();
+  const { position, color } = blue.attributes;
+  for (let i = 0; i < position.count; i++) {
+    if (position.getY(i) > .427) color.setXYZ(i, .15, .55, 2.4);
+  }
+  const setOfPins = (cx: number, knocked: boolean, geo: THREE.BufferGeometry, seed: number) => {
     let r = seed;
     const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
     PIN_LAYOUT.forEach(([x, z], i) => {
       const g = new THREE.Group();
-      g.add(shadowy(new THREE.Mesh(ctx.pinGeo, ctx.pinMat)));
-      const ring = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.0465, 0.0465, 0.022, 24), ctx.ringMat));
-      ring.position.y = 0.012;
-      g.add(ring, shadowy(new THREE.Mesh(ctx.headGeo, headMat)));
+      g.add(shadowy(new THREE.Mesh(geo, ctx.pinMat)), shadowy(new THREE.Mesh(ctx.ringGeo, ctx.ringMat)));
       g.position.set(cx + x, 0, z);
       if (knocked && i !== 4) {
         g.position.set(cx + x + (rnd() - 0.5) * 0.6, 0.045, z + (rnd() - 0.5) * 0.5 - 0.2);
