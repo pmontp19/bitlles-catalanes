@@ -1,32 +1,74 @@
 // So i vibració. Aïllat perquè a l'app nativa (Capacitor) es pugui substituir per Haptics natiu.
 let ctx: AudioContext | null = null;
+let fusta: AudioBuffer, saulo: AudioBuffer, aire: AudioBuffer;
+let ultimCop = -1;
 
 export function unlockAudio() {
   if (!ctx) {
-    try { ctx = new AudioContext(); } catch { ctx = null; }
+    try {
+      ctx = new AudioContext({ latencyHint: 'interactive' });
+      fusta = mostra(ctx, 'fusta');
+      saulo = mostra(ctx, 'saulo');
+      aire = mostra(ctx, 'aire');
+    } catch { ctx = null; }
   }
-  void ctx?.resume();
+  if (ctx?.state === 'suspended') void ctx.resume().catch(() => {});
 }
 
-/** Cop de fusta sintetitzat: `hard` 0..1. */
+// Generem les mostres una sola vegada per no carregar el fotograma del xoc.
+function mostra(audio: AudioContext, tipus: 'fusta' | 'saulo' | 'aire') {
+  const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * 0.22), audio.sampleRate);
+  const dades = buffer.getChannelData(0);
+  let greu = 0, agut = 0;
+  for (let i = 0; i < dades.length; i++) {
+    const t = i / audio.sampleRate;
+    const soroll = Math.random() * 2 - 1;
+    greu += (soroll - greu) * 0.06;
+    agut += (soroll - agut) * 0.4;
+    const fase = 2 * Math.PI * t;
+    if (tipus === 'fusta') {
+      // Atac sec i modes de flexió de la fusta, de durades diferents.
+      dades[i] = 0.34 * Math.sin(406 * fase) * Math.exp(-40 * t)
+        + 0.25 * Math.sin(1057 * fase) * Math.exp(-62 * t)
+        + 0.16 * Math.sin(2198 * fase) * Math.exp(-90 * t)
+        + 0.38 * agut * Math.exp(-260 * t);
+    } else if (tipus === 'saulo') {
+      // El bitllot s'enfonsa un moment i arrossega la grava en lliscar.
+      dades[i] = (0.46 * Math.sin(157 * fase) + greu) * Math.exp(-56 * t)
+        + (agut - greu) * (0.32 + 0.12 * Math.sin(43 * fase)) * Math.exp(-19 * t);
+    } else {
+      dades[i] = greu * Math.sin(Math.PI * i / dades.length) ** 3;
+    }
+  }
+  return buffer;
+}
+
+function reprodueix(audio: AudioContext, mostra: AudioBuffer, volum: number, velocitat: number, t: number) {
+  const font = audio.createBufferSource(), gain = audio.createGain();
+  font.buffer = mostra;
+  font.playbackRate.value = velocitat;
+  gain.gain.value = volum;
+  font.connect(gain).connect(audio.destination);
+  font.start(t);
+}
+
+export function llancament(forca: number) {
+  if (ctx) reprodueix(ctx, aire, 0.09 + forca * 0.14, 0.95 + forca * 0.45, ctx.currentTime);
+}
+
+export function caiguda(forca: number) {
+  if (ctx) reprodueix(ctx, saulo, 0.23 + forca * 0.32, 0.97 + Math.random() * 0.06, ctx.currentTime);
+}
+
+/** Intensitat del cop de 0 a 1. Cada bitlla té un to propi. */
 export function knock(hard = 0.5, pitch = 1) {
   if (!ctx) return;
   const t = ctx.currentTime;
-  const o = ctx.createOscillator();
-  const g = ctx.createGain();
-  const f = ctx.createBiquadFilter();
-  o.type = 'triangle';
-  o.frequency.setValueAtTime(620 * pitch, t);
-  o.frequency.exponentialRampToValueAtTime(180 * pitch, t + 0.08);
-  f.type = 'bandpass';
-  f.frequency.value = 900 * pitch;
-  f.Q.value = 2;
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.25 + hard * 0.5, t + 0.004);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-  o.connect(f).connect(g).connect(ctx.destination);
-  o.start(t);
-  o.stop(t + 0.2);
+  const variacio = 0.97 + Math.random() * 0.06;
+  // Separa els atacs coincidents en un mateix fotograma i deixa marge a la mescla.
+  const seguit = t - ultimCop < 0.04;
+  ultimCop = Math.max(t, ultimCop + 0.009);
+  reprodueix(ctx, fusta, (0.16 + hard * 0.54) * (seguit ? 0.72 : 1), pitch * variacio, ultimCop);
 }
 
 export function vibrate(pattern: number | number[]) {
@@ -40,7 +82,7 @@ export function cheer(big: boolean) {
   notes.forEach((n, i) => {
     const o = ctx!.createOscillator();
     const g = ctx!.createGain();
-    o.type = 'square';
+    o.type = 'sine';
     o.frequency.value = n;
     g.gain.setValueAtTime(0.0001, t + i * 0.09);
     g.gain.exponentialRampToValueAtTime(0.08, t + i * 0.09 + 0.01);

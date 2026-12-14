@@ -6,7 +6,7 @@ import { GestFx } from './game/gest-fx';
 import { GameScene } from './game/scene';
 import { SwipeInput } from './game/input';
 import { Tentineig } from './game/tentineig';
-import { aplaudiments, batec, cheer, knock, unlockAudio, vibrate } from './game/feedback';
+import { aplaudiments, batec, caiguda, cheer, knock, llancament, unlockAudio, vibrate } from './game/feedback';
 import { LESSONS, type Lesson } from './game/tutorial';
 import { PAGINES, questionari, type Pregunta } from './game/regles';
 import { clubIcon } from './game/art';
@@ -66,7 +66,7 @@ const S = {
   slowBudget: 0,
   acc: 0,
   t: 0,
-  lastPinPos: [] as ({ x: number; y: number; z: number } | null)[],
+  lastPinPos: [] as ({ x: number; y: number; z: number; v?: number } | null)[],
   clubWasAir: false,
   ghost: null as Lesson['ghost'] | null,
 };
@@ -744,6 +744,7 @@ swipe.onRelease = (input) => {
   unlockAudio();
   const spec = BITLLOTS[S.hand[S.selected]];
   field.throwClub(input, spec);
+  llancament(input.power);
   scene.addClub(spec.color);
   if (S.mode === 'campanya') usos.push(S.hand[S.selected]);
   S.used.push(S.selected);
@@ -810,15 +811,22 @@ function frame(now: number) {
     const ps = field.pinStates();
     ps.forEach((p, i) => {
       const prev = S.lastPinPos[i];
-      if (!p || !prev) return;
-      const v = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) / Math.max(1e-4, n * STEP);
-      if (v > 0.6 && (prev as { v?: number }).v !== undefined && (prev as { v?: number }).v! < 0.25) { knock(Math.min(1, v / 3), 1 + i * 0.04); vibrate(8); }
-      S.lastPinPos[i] = Object.assign({ x: p.x, y: p.y, z: p.z }, { v });
+      if (!p || !prev || !n) return;
+      const v = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) / (n * STEP);
+      if (v > 0.6 && (prev.v ?? 0) < 0.25) {
+        const intensitat = Math.min(1, v / 3);
+        knock(intensitat, 1 + i * 0.04);
+        vibrate(Math.round(5 + intensitat * 10));
+      }
+      S.lastPinPos[i] = { x: p.x, y: p.y, z: p.z, v };
     });
     const clubs = field.clubStates();
     const club = clubs[clubs.length - 1];
     const live = field.clubs[field.clubs.length - 1];
-    if (live && S.clubWasAir && !live.airborne) { S.clubWasAir = false; knock(0.3, 0.7); }
+    if (live && S.clubWasAir && !live.airborne) {
+      S.clubWasAir = false;
+      caiguda(S.inputs[S.inputs.length - 1].power);
+    }
 
     scene.sync(ps, clubs, S.pubilla, field.down(), S.t);
     const suspens = S.phase === 'flight' && !field.settled() ? tensio.actualitza(field.tilts(), field.time) : null;

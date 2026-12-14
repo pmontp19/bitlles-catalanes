@@ -30,7 +30,8 @@ export class GestFx {
   }
 
   update(path: Pt[], zona: Zona, spin: number, power: number, good: [number, number] | null) {
-    this.path = path.slice(-80);
+    // L'origen del traç ha de coincidir sempre amb el que fa servir la punteria.
+    this.path = path;
     this.zona = zona;
     this.spin = spin;
     this.power = power;
@@ -39,18 +40,23 @@ export class GestFx {
   }
 
   release() { if (this.path.length) this.fade = 0.0001; }
-  clear() { this.path = []; this.fade = 0; }
+  clear() {
+    this.path = [];
+    this.fade = 0;
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
 
   draw(dt: number) {
+    if (this.path.length < 2) return;
     const c = this.ctx;
     const r = this.canvas.getBoundingClientRect();
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    if (this.path.length < 2) return;
     let alpha = 1;
     if (this.fade > 0) {
       this.fade += dt;
-      alpha = Math.max(0, 1 - this.fade / 0.7);
+      alpha = Math.max(0, 1 - this.fade / 0.28);
       if (alpha <= 0) { this.path = []; return; }
     }
     c.setTransform(this.dpr, 0, 0, this.dpr, -r.left * this.dpr, -r.top * this.dpr);
@@ -66,39 +72,48 @@ export class GestFx {
       c.strokeStyle = style;
       c.stroke();
     };
-    line(16, 'rgba(20,24,22,.45)');
-    line(10, COLOR[this.zona]);
+    line(10, 'rgba(20,24,22,.45)');
+    line(6, COLOR[this.zona]);
 
     const a = this.path[0];
     const b = this.path[this.path.length - 1];
     // Punt d'inici (on has posat el dit).
-    c.beginPath(); c.arc(a.x, a.y, 9, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.85)'; c.fill();
+    c.beginPath(); c.arc(a.x, a.y, 6, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.9)'; c.fill();
 
     // Fletxa d'efecte: cap a on es desviarà el bitllot (spin > 0 → esquerra).
-    if (Math.abs(this.spin) > 0.12 && this.fade === 0) {
-      const dir = this.spin > 0 ? -1 : 1;
-      const x = b.x + dir * 34, y = b.y - 30;
+    const efecte = Math.abs(this.spin) >= 0.12;
+    const dir = this.spin > 0 ? -1 : 1;
+    if (efecte && this.fade === 0) {
+      const x = Math.max(r.left + 28, Math.min(r.right - 28, b.x + dir * 42));
+      const y = Math.max(r.top + 44, b.y - 30);
       c.beginPath();
-      c.arc(x - dir * 18, y + 18, 22, dir > 0 ? Math.PI : 0, dir > 0 ? Math.PI * 1.5 : -Math.PI * 0.5, dir < 0);
-      c.lineWidth = 5; c.strokeStyle = '#fffaf0'; c.stroke();
-      c.beginPath(); c.moveTo(x, y - 6); c.lineTo(x + dir * 9, y + 2); c.lineTo(x - dir * 2, y + 9); c.closePath(); c.fillStyle = '#fffaf0'; c.fill();
+      c.moveTo(x - dir * 13, y + 18);
+      c.quadraticCurveTo(x - dir * 13, y, x + dir * 12, y);
+      c.moveTo(x + dir * 5, y - 7); c.lineTo(x + dir * 12, y); c.lineTo(x + dir * 5, y + 7);
+      c.lineWidth = 7; c.strokeStyle = 'rgba(20,24,22,.6)'; c.stroke();
+      c.lineWidth = 3; c.strokeStyle = '#fffaf0'; c.stroke();
       label(c, 'efecte', x, y - 16);
     }
 
     // Indicador de força al costat del dit.
     if (this.fade === 0) {
-      const side = b.x > r.left + r.width * 0.7 ? -1 : 1;
-      const gx = b.x + side * 48, gh = 120, gw = 14, gy = Math.min(Math.max(b.y - gh / 2, r.top + 70), r.bottom - gh - 110);
+      const side = efecte ? -dir : b.x > r.left + r.width * 0.7 ? -1 : 1;
+      const gx = Math.max(r.left + 26, Math.min(r.right - 26, b.x + side * 58));
+      const gh = 120, gw = 12, gy = Math.min(Math.max(b.y - gh / 2, r.top + 70), r.bottom - gh - 110);
       c.fillStyle = 'rgba(20,24,22,.55)';
       roundRect(c, gx - gw / 2 - 3, gy - 3, gw + 6, gh + 6, 9); c.fill();
-      if (this.good) {
-        const [p0, p1] = this.good;
-        c.fillStyle = 'rgba(62,207,110,.45)';
-        c.fillRect(gx - gw / 2, gy + gh * (1 - p1), gw, gh * (p1 - p0));
-      }
       c.fillStyle = COLOR[this.zona];
       const fh = gh * Math.max(0.02, this.power);
       roundRect(c, gx - gw / 2, gy + gh - fh, gw, fh, 6); c.fill();
+      // La franja continua visible quan el jugador s'ha passat de força.
+      if (this.good) {
+        const [p0, p1] = this.good;
+        const y = gy + gh * (1 - p1), h = Math.max(3, gh * (p1 - p0));
+        c.fillStyle = 'rgba(62,207,110,.8)';
+        c.fillRect(gx - gw / 2, y, gw, h);
+        c.fillStyle = '#fffaf0';
+        for (const vora of [y, y + h]) c.fillRect(gx - gw / 2 - 3, vora - 1, gw + 6, 2);
+      }
       label(c, TEXT[this.zona], gx, gy - 12);
     }
     c.globalAlpha = 1;
@@ -116,6 +131,7 @@ function label(c: CanvasRenderingContext2D, t: string, x: number, y: number) {
 }
 
 function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  r = Math.min(r, w / 2, h / 2);
   c.beginPath();
   c.moveTo(x + r, y);
   c.arcTo(x + w, y, x + w, y + h, r);
