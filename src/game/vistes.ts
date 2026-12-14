@@ -34,7 +34,7 @@ export function vistes(scene: GameScene, start: string | null) {
     if (!field) return;
     elapsed += seconds;
     while (elapsed >= STEP) { field.step(); elapsed -= STEP; }
-    scene.sync(field.pinStates(), field.clubStates(), null, field.down(), 0);
+    scene.sync(field.pinStates(), field.clubStates(), null, field.down(), 0, moving);
   }
   function setCamera(name: string) {
     if (!Object.hasOwn(views, name)) return;

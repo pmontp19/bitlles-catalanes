@@ -226,7 +226,7 @@ function fadeAlpha(): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
-function dustSprite(contact = false): THREE.Texture {
+function ombraSprite(contact = false): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const x = c.getContext('2d')!;
@@ -237,6 +237,59 @@ function dustSprite(contact = false): THREE.Texture {
   x.fillStyle = g;
   x.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
+}
+
+/** Pols fina de sauló. Diverses clapes difuses formen una sola bafarada, arran de terra. */
+function polsSaulo(gs: GameScene) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  for (const [x, y, radi] of [[35, 40, 23], [54, 29, 27], [83, 34, 24], [99, 44, 18], [63, 45, 18]]) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, radi);
+    g.addColorStop(0, 'rgba(207,155,91,.76)');
+    g.addColorStop(.55, 'rgba(221,177,116,.36)');
+    g.addColorStop(1, 'rgba(233,195,139,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - radi, y - radi, radi * 2, radi * 2);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  // Sis bitlles, una sola textura. No creem geometries ni materials en ple xoc.
+  const pols = Array.from({ length: 6 }, (_, i) => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false }));
+    sprite.visible = false;
+    sprite.renderOrder = 2;
+    sprite.material.rotation = .12 * Math.sin(i * 4);
+    gs.scene.add(sprite);
+    return { sprite, edat: 0, x: 0, deriva: .045 * Math.cos(i * 4) };
+  });
+  let seguent = 0;
+  gs.onKnockDown = (x, z) => {
+    const p = pols[seguent];
+    seguent = (seguent + 1) % pols.length;
+    p.edat = 0;
+    p.x = x;
+    p.sprite.position.set(x, .02, z);
+    p.sprite.visible = true;
+    p.sprite.material.color.copy(gs.sun.color).multiplyScalar(.55 + .45 * gs.sun.shadow.intensity);
+  };
+  gs.tickers.push((dt) => {
+    for (const p of pols) {
+      const { sprite } = p;
+      if (!sprite.visible) continue;
+      // L'expansió es frena de pressa. Calculem la posició directament a partir del temps.
+      p.edat += dt;
+      const t = p.edat / .48;
+      if (t >= 1) { sprite.visible = false; continue; }
+      const expansio = 1 - (1 - t) ** 3;
+      sprite.position.x = p.x + p.deriva * expansio;
+      sprite.position.y = .02 + .057 * expansio;
+      sprite.scale.set(.12 + .25 * expansio, .055 + .12 * expansio, 1);
+      sprite.material.opacity = .68 * Math.min(1, t * 10) * (1 - t) ** 2;
+    }
+  });
 }
 
 /** Postprocessat: profunditat de camp segons la distància a les bitlles, vinyeta, gra i corba de color. */
@@ -510,7 +563,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   scene.add(pebbles);
 
   // ---- Ombra de contacte: taca difusa sota cada bitlla ----
-  const blob = new THREE.MeshBasicMaterial({ map: dustSprite(ombraCurta), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+  const blob = new THREE.MeshBasicMaterial({ map: ombraSprite(ombraCurta), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const plaOmbra = new THREE.PlaneGeometry(0.17, 0.17);
   const blobs = Array.from({ length: 6 }, () => {
     const m = new THREE.Mesh(plaOmbra, blob.clone());
@@ -558,40 +611,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     });
   };
 
-  // ---- Pols quan cau una bitlla ----
-  const sprite = dustSprite();
-  const puffs: { pts: THREE.Points; vel: Float32Array; age: number }[] = [];
-  gs.onKnockDown = (x, z) => {
-    const n = 26;
-    const pos = new Float32Array(n * 3), vel = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, s = 0.2 + Math.random() * 0.5;
-      pos.set([x + Math.cos(a) * 0.1, 0.03, z + Math.sin(a) * 0.1], i * 3);
-      vel.set([Math.cos(a) * s, 0.15 + Math.random() * 0.35, Math.sin(a) * s], i * 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(g, new THREE.PointsMaterial({ map: sprite, color: 0xc9b9a3, size: 0.12, transparent: true, opacity: 0.55, depthWrite: false }));
-    scene.add(pts);
-    puffs.push({ pts, vel, age: 0 });
-  };
-  gs.tickers.push((dt) => {
-    for (let k = puffs.length - 1; k >= 0; k--) {
-      const p = puffs[k];
-      p.age += dt;
-      const drag = vilanova ? Math.pow(.96, dt * 60) : .96;
-      const attr = p.pts.geometry.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < attr.count; i++) {
-        p.vel[i * 3] *= drag; p.vel[i * 3 + 1] = p.vel[i * 3 + 1] * drag - 0.05 * dt; p.vel[i * 3 + 2] *= drag;
-        attr.setXYZ(i, attr.getX(i) + p.vel[i * 3] * dt, Math.max(0.01, attr.getY(i) + p.vel[i * 3 + 1] * dt), attr.getZ(i) + p.vel[i * 3 + 2] * dt);
-      }
-      attr.needsUpdate = true;
-      const mat = p.pts.material as THREE.PointsMaterial;
-      mat.opacity = 0.55 * Math.max(0, 1 - p.age / 1.6);
-      mat.size = 0.12 + p.age * 0.12;
-      if (p.age > 1.6) { scene.remove(p.pts); p.pts.geometry.dispose(); mat.dispose(); puffs.splice(k, 1); }
-    }
-  });
+  polsSaulo(gs);
 
   // ---- Entorn modelat de l'escenari ----
   let actualitza;

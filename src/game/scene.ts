@@ -20,7 +20,8 @@ export const COLORS = {
   danger: 0xe0533b,
 };
 
-const TRAIL_MAX = 90;
+const TRAIL_MAX = 40;
+const TRAIL_SECONDS = .24;
 const GUIDE_DOTS = 44;
 /** Colors de la guia segons on cau el bitllot. */
 export const ZONA_COLOR = { curt: 0x7fb2ff, be: 0x3ecf6e, llarg: 0xff6a4a } as const;
@@ -73,8 +74,8 @@ export class GameScene {
   private crown: THREE.Mesh;
   private landing: THREE.Mesh;
   private arc: THREE.Line;
-  private trail: THREE.Line;
-  private trailPts: THREE.Vector3[] = [];
+  private trail: THREE.Mesh;
+  private trailPts: (P3 & { t: number })[] = [];
   // Guia de llançament: punts del vol (com Angry Birds), punts a terra, anelles a les bitlles que tocaria.
   private guide: THREE.InstancedMesh;
   private guideMat = new THREE.MeshBasicMaterial({ color: ZONA_COLOR.be, transparent: true, opacity: 0.95, depthWrite: false });
@@ -127,9 +128,17 @@ export class GameScene {
     this.arc = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: COLORS.aim, dashSize: 0.12, gapSize: 0.08, transparent: true, opacity: 0.85 }));
     this.arc.visible = false;
     const trailGeo = new THREE.BufferGeometry();
-    trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_MAX * 3), 3));
+    // Cinta fina amb vores que convergeixen a la cua, també en pantalles d'alta densitat.
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_MAX * 6), 3));
+    trailGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL_MAX * 8), 4));
+    const indices = [];
+    for (let i = 0; i < (TRAIL_MAX - 1) * 2; i += 2) indices.push(i, i + 1, i + 2, i + 2, i + 1, i + 3);
+    trailGeo.setIndex(indices);
     trailGeo.setDrawRange(0, 0);
-    this.trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
+    this.trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+    }));
+    this.trail.renderOrder = 3;
     this.trail.frustumCulled = false;
     this.scene.add(this.landing, this.arc, this.trail);
 
@@ -226,7 +235,8 @@ export class GameScene {
     this.trailPts = [];
   }
 
-  sync(pins: (BodyState | null)[], clubs: BodyState[], pubilla: number | null, down: boolean[], t: number) {
+  /** Una foto fixa sincronitza les posicions sense reproduir els cops anteriors. */
+  sync(pins: (BodyState | null)[], clubs: BodyState[], pubilla: number | null, down: boolean[], t: number, enViu = true) {
     pins.forEach((s, i) => {
       const g = this.pinMeshes[i];
       if (!g || !s) return;
@@ -239,19 +249,19 @@ export class GameScene {
       m.position.set(s.x, s.y, s.z);
       m.quaternion.set(s.q.x, s.q.y, s.q.z, s.q.w);
     });
-    down.forEach((d, i) => {
+    if (enViu) down.forEach((d, i) => {
       if (d && !this.prevDown[i] && pins[i]) this.onKnockDown(pins[i]!.x, pins[i]!.z);
     });
     this.prevDown = [...down];
     this.afterSync(pins);
     const last = clubs[clubs.length - 1];
-    if (last && last.y > 0.05 && last.z > -3) {
-      this.trailPts.push(new THREE.Vector3(last.x, last.y, last.z));
-      if (this.trailPts.length > TRAIL_MAX) this.trailPts.shift();
-      const attr = this.trail.geometry.getAttribute('position') as THREE.BufferAttribute;
-      this.trailPts.forEach((p, i) => attr.setXYZ(i, p.x, p.y, p.z));
-      attr.needsUpdate = true;
-      this.trail.geometry.setDrawRange(0, this.trailPts.length);
+    if (last && this.trail.visible) {
+      // Esvaeix la predicció a l'entrada de la plantada perquè es vegi el contacte real.
+      if (this.mode !== 'aim' && this.guideMat.opacity <= .3) {
+        this.guideMat.opacity = Math.min(this.guideMat.opacity, .3 * THREE.MathUtils.smoothstep(last.z, .35, 1.8));
+        if (!this.guideMat.opacity) this.guide.count = 0;
+      }
+      this.updateTrail(last, t);
     }
     const ps = pubilla !== null ? pins[pubilla] : null;
     const show = !!ps && !down[pubilla!];
@@ -263,6 +273,28 @@ export class GameScene {
       this.crown.position.set(ps.x, ps.y + 0.62 + Math.sin(t * 3) * 0.02, ps.z);
       this.crown.rotation.y = t;
     }
+  }
+
+  /** La durada de la traça depèn del rellotge, independentment dels fotogrames per segon. */
+  private updateTrail(last: P3, t: number) {
+    const pts = this.trailPts;
+    if (last.y > .05 && last.z > .1 && this.mode !== 'aim') {
+      pts.push({ x: last.x, y: last.y, z: last.z, t });
+    }
+    while (pts.length && (pts.length > TRAIL_MAX || pts[0].t <= t - TRAIL_SECONDS)) pts.shift();
+    const geo = this.trail.geometry;
+    geo.setDrawRange(0, Math.max(0, pts.length - 1) * 6);
+    if (pts.length < 2) return;
+    const { position, color } = geo.attributes;
+    pts.forEach((p, i) => {
+      const vida = 1 - (t - p.t) / TRAIL_SECONDS;
+      const ample = .007 * vida;
+      position.setXYZ(i * 2, p.x - ample, p.y, p.z);
+      position.setXYZ(i * 2 + 1, p.x + ample, p.y, p.z);
+      color.setXYZW(i * 2, 1, .9, .65, .85 * vida);
+      color.setXYZW(i * 2 + 1, 1, .94, .8, .85 * vida);
+    });
+    position.needsUpdate = color.needsUpdate = true;
   }
 
   /**
@@ -342,14 +374,21 @@ export class GameScene {
     const look = new THREE.Vector3(0, 0.22, -0.1);
     if (mode === 'aim') { pos.set(0, 2.1, d + 1.0); look.set(0, 0.05, Math.min(1.2, d * 0.12)); }
     else if (mode === 'follow' && club) {
-      pos.set(club.x * 0.6, Math.max(0.9, club.y + 0.55), Math.max(2.1, club.z + 2.4));
-      look.set(club.x * 0.3, 0.2, Math.min(club.z - 3, -0.1));
+      // Comencem a obrir l'angle abans del contacte per separar les dues fileres.
+      const entrada = 1 - THREE.MathUtils.smoothstep(club.z, 2.2, 4.5);
+      pos.set(club.x * .6 + .23 * entrada, Math.max(.9, club.y + .55), club.z + 2.4 - entrada);
+      look.set(club.x * .45, .2, Math.min(club.z - 3, -.1));
     } else if (detall) {
       // Enquadra tota la bitlla, amb marge perquè pugui caure cap a qualsevol costat.
       pos.set(detall.x + 0.42, 0.59, detall.z + 1.75);
       look.set(detall.x, 0.22, detall.z);
-    } else pos.set(0.55, 0.95, 2.0);
-    const k = snap ? 1 : 1 - Math.exp(-dt * (mode === 'follow' ? 6 : 3));
+    } else {
+      // Esperem que el bitllot entri al quadre abans de completar el desplaçament lateral.
+      const entrada = club ? THREE.MathUtils.smoothstep(club.z, .55, 2.2) : 0;
+      pos.set(1.02 - .57 * entrada, .78, 1.85);
+      if (club) look.x = club.x * .45 * entrada;
+    }
+    const k = snap ? 1 : 1 - Math.exp(-dt * (mode === 'follow' ? 6 : mode === 'pins' && !detall ? 5.7 : 3));
     // A l'hora d'apuntar, més teleobjectiu com més lluny: les bitlles s'han de veure bé a 11,5 m.
     const fov = mode === 'aim' ? Math.max(22, 40 - d * 1.6) : detall ? 26 : 36;
     if (Math.abs(this.camera.fov - fov) > 0.01) {
