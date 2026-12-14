@@ -205,11 +205,12 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .chips { display: flex; gap: 6px; }
 .chip { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 99px; background: var(--hud-ink); color: #f7f5f0; }
 .chip.gold { background: var(--gold); color: var(--hud-ink); }
-.pins { display: grid; grid-template-columns: repeat(3, 10px); gap: 4px 5px; }
+.pins { display: grid; grid-template-columns: repeat(3, 10px); gap: 4px 5px; background: rgba(26, 34, 30, .76); padding: 7px 9px; border-radius: 12px; }
 .pins i { width: 10px; height: 22px; border-radius: 5px 5px 3px 3px; background: #f4f1ea; border: 1.5px solid var(--hud-ink); }
 .pins i.down { opacity: .25; background: var(--hud-ink); }
 .pins i.pub { background: var(--gold); }
 .pins i.pub.down { background: var(--danger); opacity: .6; }
+.pins i.en-cami { outline: 2px solid #73ffc3; outline-offset: 0; background-image: radial-gradient(circle, #152e25 2px, transparent 2.5px); }
 /* La filera del darrere (3,4,5) es dibuixa a dalt, com es veu des del tirador. */
 .pins i:nth-child(1), .pins i:nth-child(2), .pins i:nth-child(3) { grid-row: 2; }
 .pins i:nth-child(4), .pins i:nth-child(5), .pins i:nth-child(6) { grid-row: 1; }

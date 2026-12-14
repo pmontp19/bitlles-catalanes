@@ -695,6 +695,10 @@ function renderRack() {
   });
 }
 
+function marcaTrajectoria(toca?: boolean[]) {
+  PIN_LAYOUT.forEach((_, i) => hud.pins.children[i]?.classList.toggle('en-cami', !!toca?.[i]));
+}
+
 function renderPins() {
   const down = field.down();
   hud.pins.innerHTML = down.map((d, i) => `<i class="${d ? 'down' : ''} ${i === S.pubilla ? 'pub' : ''}"></i>`).join('');
@@ -725,11 +729,12 @@ swipe.onMove = (g, path) => {
   const last = path[path.length - 1];
   const w = stage.clientWidth, h = stage.clientHeight;
   scene.showHand({ nx: (last.x / w) * 2 - 1, ny: -(last.y / h) * 2 + 1, aim: g.aim, spin: g.spin, power: g.power, color: spec.color });
-  if (!g.valid) { scene.showGuide(null); fx.update(path, 'curt', 0, g.power, null); return; }
+  if (!g.valid) { gest.pred = null; marcaTrajectoria(); scene.showGuide(null); fx.update(path, 'curt', 0, g.power, null); return; }
   const pred = prediuTrajectoria(g, field.distance, spec);
   const down = field.down();
   const toca = bitllesEnCami(pred, PIN_LAYOUT).map((t, k) => t && !down[k]);
   gest.pred = pred; gest.toca = toca;
+  marcaTrajectoria(toca);
   scene.showGuide({ vol: pred.vol, terra: pred.terra, zona: pred.zona, toca });
   fx.update(path, pred.zona, g.spin, g.power, franjaBona(g, spec));
   // Vibració suau a cada esglaó de força i una mica més forta en entrar a la zona bona.
@@ -738,11 +743,12 @@ swipe.onMove = (g, path) => {
   if (pred.zona === 'be' && gest.zona !== 'be') vibrate(16);
   gest.zona = pred.zona;
 };
-swipe.onCancel = () => { scene.showGuide(null); fx.clear(); gest.esglao = -1; gest.zona = ''; hud.readout.hidden = true; if (S.phase === 'aim') { maIdle(); hud.hint.hidden = false; } };
+swipe.onCancel = () => { gest.pred = null; marcaTrajectoria(); scene.showGuide(null); fx.clear(); gest.esglao = -1; gest.zona = ''; hud.readout.hidden = true; if (S.phase === 'aim') { maIdle(); hud.hint.hidden = false; } };
 swipe.onRelease = (input) => {
   if (S.phase !== 'aim') return;
   unlockAudio();
   const spec = BITLLOTS[S.hand[S.selected]];
+  marcaTrajectoria();
   field.throwClub(input, spec);
   llancament(input.power);
   scene.addClub(spec.color);

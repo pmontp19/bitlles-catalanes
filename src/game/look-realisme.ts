@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { LANE_WIDTH } from './constants';
+import { BITLLOTS } from './rules';
 import type { CameraMode, GameScene, PostFX } from './scene';
 
 export type Quality = 'alta' | 'baixa';
@@ -85,13 +86,84 @@ export function pinProfileDetall(): [number, number][] {
 
 /** Bitllot en forma de pera (fotos reals): part ampla arrodonida de 80 mm, transició i mànec de 40 mm. */
 export function clubProfileDetall(): [number, number][] {
-  const pts: [number, number][] = [[0, -0.12]];
+  const pts: [number, number][] = [];
   for (let a = -90; a <= 0; a += 10) { // cul arrodonit
     const th = (a * Math.PI) / 180;
     pts.push([0.04 * Math.cos(th), -0.085 + 0.035 * Math.sin(th)]);
   }
-  pts.push([0.04, -0.05], [0.038, -0.02], [0.033, 0.0], [0.026, 0.015], [0.021, 0.03], [0.02, 0.06], [0.019, 0.14], [0.022, 0.15], [0.02, 0.158], [0, 0.16]);
+  // Dues incisions fines al cos, espatlla suau i topall arrodonit al cap del mànec.
+  pts.push(
+    [.04, -.055], [.0395, -.037], [.0387, -.036], [.0394, -.035],
+    [.039, -.029], [.0381, -.028], [.0389, -.027], [.038, -.02],
+    [.036, -.009], [.033, 0], [.026, .015], [.022, .027], [.0205, .038],
+    [.02, .06], [.0195, .13], [.02, .14], [.0215, .144], [.022, .148],
+    [.0215, .153], [.019, .157], [.015, .159], [.009, .16], [0, .16],
+  );
   return pts;
+}
+
+/** Decoració sobre la veta de la fusta. El dibuix va del mànec (0) al cul (280 mm). */
+function clubTexture(wood: THREE.Texture, color: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(1, canvas.height / 280);
+  ctx.drawImage(wood.image, 0, 0, 256, 280);
+
+  // El boix és més clar que l'alzina. Les puntes es despinten amb els cops.
+  const patina = ctx.createLinearGradient(0, 0, 0, 280);
+  patina.addColorStop(0, '#f2d8af66');
+  patina.addColorStop(.09, '#52270e47');
+  patina.addColorStop(.49, '#72320d15');
+  patina.addColorStop(.84, '#833c111a');
+  patina.addColorStop(.97, '#ffe2b65c');
+  patina.addColorStop(1, '#bea17b7a');
+  ctx.fillStyle = patina;
+  ctx.fillRect(0, 0, 256, 280);
+  if (color === BITLLOTS.cinta.color) {
+    ctx.fillStyle = '#22477b';
+    ctx.fillRect(0, 32, 256, 82);
+    ctx.fillStyle = '#427dc8';
+    ctx.fillRect(0, 34, 256, 78);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 34, 256, 78);
+    ctx.clip();
+    for (let y = 16; y < 112; y += 14) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(256, y + 14);
+      ctx.strokeStyle = '#193867';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.translate(0, 1);
+      ctx.strokeStyle = '#a4cdf2';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.translate(0, -1);
+    }
+    ctx.restore();
+  } else if (color === BITLLOTS.torcat.color) {
+    ctx.strokeStyle = '#688434e8';
+    ctx.lineWidth = 13;
+    for (const y of [145, 172]) {
+      ctx.beginPath();
+      for (let x = 0; x <= 256; x += 4) ctx.lineTo(x, y + 18 * Math.sin(x * Math.PI / 128));
+      ctx.stroke();
+    }
+  }
+  for (const y of [18, 188, 196]) {
+    ctx.fillStyle = '#48270cbe';
+    ctx.fillRect(0, y - 1, 256, 2);
+    ctx.fillStyle = '#ffeac477';
+    ctx.fillRect(0, y + 1, 256, 1);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  return map;
 }
 
 /** Línia de calç: textura d'alfa amb vores irregulars i esquitxos. */
@@ -368,6 +440,9 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   const lathe = (p: [number, number][], seg: number) => new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), seg);
   gs.pinGeo = lathe(pinProfileDetall(), 40);
   gs.clubGeo = lathe(clubProfileDetall(), 32);
+  // Les ranures afegeixen vèrtexs. Mapejar per mil·límetres evita estirar la veta al mànec.
+  const { position, uv } = gs.clubGeo.attributes;
+  for (let i = 0; i < position.count; i++) uv.setY(i, (position.getY(i) + .12) / .28);
   const paint = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
   // Cap pintat (Vilanova): la part de dalt de la bitlla, de l'espatlla al cap, amb una capa de pintura.
   const headPts = pinProfileDetall().filter(([, y]) => y >= 0.37 && y < 0.51).map(([r, y]) => [r + 0.0007, y] as [number, number]);
@@ -397,10 +472,14 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   };
   gs.ringMat = new THREE.MeshStandardMaterial({ map: fD, normalMap: fN, roughnessMap: fA, metalnessMap: fA, roughness: 1, metalness: 1 });
 
-  // ---- Bitllots: la mateixa fusta, tenyida segons el tipus ----
+  // ---- Bitllots: vernís setinat, amb la mateixa veta a la mà i en vol ----
   gs.clubMatFor = (color) => {
-    const tint = new THREE.Color(0xffffff).lerp(new THREE.Color(color), 0.45);
-    return new THREE.MeshPhysicalMaterial({ map: wD, normalMap: wN, roughnessMap: wA, color: tint, roughness: 0.8, clearcoat: 0.2, clearcoatRoughness: 0.5 });
+    const tint = color === BITLLOTS.boix.color ? new THREE.Color(1.65, 1.47, 1.15)
+      : color === BITLLOTS.alzina.color ? new THREE.Color(.85, .62, .48) : new THREE.Color(1.16, .97, .81);
+    return new THREE.MeshStandardMaterial({
+      map: clubTexture(wD, color), normalMap: wN, normalScale: new THREE.Vector2(.75, .75),
+      roughnessMap: wA, roughness: .93, color: tint,
+    });
   };
 
   // ---- Còdols ----

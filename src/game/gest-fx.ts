@@ -78,7 +78,7 @@ export class GestFx {
     const a = this.path[0];
     const b = this.path[this.path.length - 1];
     // Punt d'inici (on has posat el dit).
-    c.beginPath(); c.arc(a.x, a.y, 6, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.9)'; c.fill();
+    c.beginPath(); c.arc(a.x, a.y, 9, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.9)'; c.fill();
 
     // Fletxa d'efecte: cap a on es desviarà el bitllot (spin > 0 → esquerra).
     const efecte = Math.abs(this.spin) >= 0.12;

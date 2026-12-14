@@ -67,6 +67,7 @@ export class GameScene {
   private prevDown: boolean[] = [];
   private pinMeshes: THREE.Group[] = [];
   private clubMeshes: THREE.Mesh[] = [];
+  private clubMaterials = new Map<number, THREE.Material>();
   private lines: THREE.Object3D[] = [];
   private pubillaRing: THREE.Mesh;
   private crown: THREE.Mesh;
@@ -144,7 +145,7 @@ export class GameScene {
       this.scene.add(r);
       this.pinRings.push(r);
     }
-    this.hand = new THREE.Mesh(this.clubGeo, new THREE.MeshStandardMaterial({ color: 0xc99a62, roughness: 0.6 }));
+    this.hand = new THREE.Mesh(this.clubGeo, this.pinMat);
     this.hand.visible = false;
     this.overlay.add(this.hand, new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6));
     const key = new THREE.DirectionalLight(0xfff2dd, 2.2);
@@ -207,9 +208,19 @@ export class GameScene {
 
   hideTrail() { this.trail.visible = false; }
 
+  /** La mà i la pista comparteixen material. Canviar de bitllot no modifica els que ja han caigut. */
+  private clubMaterial(color: number) {
+    let material = this.clubMaterials.get(color);
+    if (!material) {
+      material = this.clubMatFor(color);
+      this.clubMaterials.set(color, material);
+    }
+    return material;
+  }
+
   addClub(color: number) {
-    const m = new THREE.Mesh(this.clubGeo, this.clubMatFor(color));
-    m.castShadow = true;
+    const m = new THREE.Mesh(this.clubGeo, this.clubMaterial(color));
+    m.castShadow = m.receiveShadow = true;
     this.scene.add(m);
     this.clubMeshes.push(m);
     this.trailPts = [];
@@ -272,7 +283,7 @@ export class GameScene {
     const n = Math.min(GUIDE_DOTS, pts.length);
     for (let i = 0; i < n; i++) {
       const p = pts[i];
-      const r = (p.y <= 0.03 ? 0.02 : 0.024) * (1 - (i / n) * 0.3);
+      const r = (p.y <= 0.03 ? 0.013 : 0.012) * (1 - (i / n) * 0.3);
       m.makeScale(r, p.y <= 0.03 ? r * 0.4 : r, r).setPosition(p.x, Math.max(0.012, p.y), p.z);
       this.guide.setMatrixAt(i, m);
     }
@@ -295,7 +306,7 @@ export class GameScene {
     this.handOn = !!h;
     this.hand.visible = !!h;
     if (!h) return;
-    (this.hand.material as THREE.MeshStandardMaterial).color.setHex(h.color);
+    this.hand.material = this.clubMaterial(h.color);
     // Distància perquè el bitllot (28 cm) ocupi ~20% de l'alçada de pantalla, sigui quin sigui el camp de visió.
     const dist = 0.28 / (0.2 * 2 * Math.tan((this.camera.fov * Math.PI) / 360));
     const v = new THREE.Vector3(h.nx, h.ny, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
