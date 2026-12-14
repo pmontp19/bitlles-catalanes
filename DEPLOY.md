@@ -20,36 +20,23 @@ Un sol Worker, `bitlla` (`wrangler.jsonc`):
   El token necessita els permisos **Workers Scripts: Edit**, **D1: Edit** i **Account Settings: Read**.
   De forma interactiva: `npx wrangler login`.
 
-## Primer desplegament (un sol cop)
+## Desplegament des de GitHub
+
+Al Worker `bitlla`, obre **Settings → Builds** i connecta la branca `main`.
+
+| Camp | Valor |
+| --- | --- |
+| Build command | `npm run build` |
+| Deploy command | `npm run deploy:cf` |
+| Preview deploy command | `npx wrangler versions upload` |
+
+La D1 del rànquing està configurada a `wrangler.jsonc`. En producció, `deploy:cf` aplica les migracions pendents abans de publicar el Worker. Si la migració falla, el desplegament s’atura. Les previsualitzacions no executen migracions però fan servir la mateixa D1 si no es configura una vinculació separada.
+
+## Desplegament manual
 
 ```sh
-npm ci
-npm test                      # 29 tests, uns segons
-npm run build                 # compila a dist/
-
-# 1. Crear la base de dades del rànquing
-npx wrangler d1 create bitlla
-#    → copia el "database_id" que retorna i substitueix el de wrangler.jsonc
-#      (ara hi ha 00000000-0000-0000-0000-000000000000, que fa fallar el desplegament)
-
-# 2. Crear la taula
-npx wrangler d1 migrations apply bitlla --remote
-
-# 3. Desplegar
-npx wrangler deploy
+npm ci && npm test && npm run deploy
 ```
-
-Fes commit del `database_id` real a `wrangler.jsonc`: no és cap secret, i sense ell els desplegaments posteriors fallen.
-
-## Desplegaments següents
-
-```sh
-npm ci && npm test && npm run build && npx wrangler deploy
-```
-
-Si hi ha migracions noves a `migrations/`, abans: `npx wrangler d1 migrations apply bitlla --remote`.
-
-**Alternativa automàtica:** al tauler de Cloudflare, *Workers & Pages* → el Worker `bitlla` → *Settings* → *Builds* → connecta el repositori de GitHub, branca `main`, ordre de compilació `npm run build`, ordre de desplegament `npx wrangler deploy`. La base de dades D1 s'ha de crear abans (passos 1 i 2).
 
 ## Comprovacions després de desplegar
 

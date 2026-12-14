@@ -134,18 +134,9 @@ El Worker (`src/worker/index.ts`) serveix `dist/` amb Static Assets i l'API de l
 
 Guia pas a pas, amb comprovacions: [DEPLOY.md](DEPLOY.md).
 
-El rànquing es guarda a **Cloudflare D1**. Cal crear la base de dades una vegada:
-
-```sh
-npx wrangler login
-npx wrangler d1 create bitlla            # copia el database_id a wrangler.jsonc
-npx wrangler d1 migrations apply bitlla --remote
-npm run deploy
-```
+El rànquing es guarda a **Cloudflare D1**. La base de dades està configurada a `wrangler.jsonc`. Des de GitHub, configura `npm run build` per compilar i `npm run deploy:cf` per aplicar les migracions pendents i desplegar. Per desplegar manualment, executa `npx wrangler login` i `npm run deploy`.
 
 Per provar-ho en local: `npx wrangler d1 migrations apply bitlla --local` i `npm run cf:dev`. Sense D1, la plantada del dia funciona igual però sense rànquing.
-
-**Automàtic des de GitHub:** al tauler de Cloudflare, *Workers & Pages* → *Create* → *Import a repository*, tria aquest repositori i la branca `main`, amb l'ordre de compilació `npm run build` i l'ordre de desplegament `npx wrangler deploy`. Cada canvi a `main` es desplegarà sol (la base de dades D1 s'ha de crear abans, un sol cop).
 
 ## Properes passes
 
