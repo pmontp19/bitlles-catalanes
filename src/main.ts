@@ -617,19 +617,28 @@ function showActa(g: DiariaGuardada | null, record = false) {
   const total = partidaScore(p);
   const text = shareText(p, daily ? `Bitlla! ${S.dailyDate}` : 'Bitlla!') + (daily && g?.rank ? `\n${ordinal(g.rank)} de ${g.count}` : '');
   const bitlles = p.results.filter((r) => r.knocked === 5).length;
-  const cell = (r?: TiradaResult) => r
-    ? `<div class="cell ${r.knocked === 5 ? 'bitlla' : ''}">${r.total}<small>${r.label === 'bitlla d\'or' ? 'or' : r.label === 'bitlla' ? 'bitlla' : r.label === 'llenya' ? 'llenya' : `${r.knocked} tomb.`}</small></div>`
+  const cell = (i: number, r?: TiradaResult) => r
+    ? `<button type="button" aria-pressed="false" aria-label="Tirada ${i + 1}, ${r.total} punts" data-throw="${i}" class="cell ${r.knocked === 5 ? 'bitlla' : ''}">${r.total}<small>${r.label === 'bitlla d\'or' ? 'or' : r.label === 'bitlla' ? 'bitlla' : r.label === 'llenya' ? 'llenya' : `${r.knocked} tomb.`}</small></button>`
     : '<div class="cell"></div>';
-  const rows = [0, 1, 2].map((rd) => `<div class="rh">Ronda ${rd + 1}</div>${[0, 1, 2].map((t) => cell(p.results[rd * 3 + t])).join('')}`).join('');
+  const rows = [0, 1, 2].map((rd) => `<div class="rh">Ronda ${rd + 1}</div>${[0, 1, 2].map((t) => cell(rd * 3 + t, p.results[rd * 3 + t])).join('')}`).join('');
   const posicio = daily
     ? g?.rank ? `<p class="posicio">${ordinal(g.rank)} de ${g.count} avui</p>` : `<p class="small">${g?.enviada === false || !g?.enviada ? 'No s\'ha pogut enviar al rànquing.' : ''}</p>`
     : '';
   const dema = daily ? `<p class="small">Nova plantada d'aquí a ${fins(minutsFinsDema())}.</p>` : '';
   const buttons: Btn[] = [
     { label: 'Copia el resultat', primary: true, onClick: () => {
-      navigator.clipboard?.writeText(text).then(() => { hud.hint.textContent = 'Copiat'; }).catch(() => {
-        const sel = getSelection(); const r = document.createRange(); r.selectNodeContents($('share-text')); sel?.removeAllRanges(); sel?.addRange(r);
-      });
+      const status = $('copy-status'), preview = $('share-text');
+      const manual = () => {
+        if (!preview.isConnected) return;
+        preview.hidden = false;
+        const sel = getSelection(), range = document.createRange();
+        range.selectNodeContents(preview);
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+        status.textContent = 'Copia el text seleccionat';
+      };
+      if (!navigator.clipboard) return manual();
+      void navigator.clipboard.writeText(text).then(() => { status.textContent = 'Resultat copiat'; }, manual);
     } },
   ];
   if (daily) {
@@ -637,12 +646,26 @@ function showActa(g: DiariaGuardada | null, record = false) {
     if (g && !g.enviada) buttons.push({ label: store.get('alies') ? 'Torna a enviar' : 'Envia al rànquing', onClick: () => void enviaDiaria(g) });
   } else buttons.push({ label: 'Torna a jugar', onClick: () => startPartida('partida') });
   buttons.push({ label: 'Menú', flat: true, onClick: menu });
-  card(`<div class="acta-head"><span>Acta de la partida</span><span>${daily ? S.dailyDate : 'Partida ràpida'}</span></div>
+  card(`<div class="acta-head"><span>Acta</span><span>${daily ? S.dailyDate : 'Partida ràpida'}</span></div>
     <div class="acta-grid">${rows}</div>
+    <div id="throw-detail" class="throw-detail" aria-live="polite">Toca una tirada per veure com puntua.</div>
     <div class="acta-total"><div><p class="small">${bitlles} bitlles de 9 tirades</p>${posicio}${record ? '<span class="stamp gold" style="font-size:20px;margin-top:6px">Rècord</span>' : ''}</div><span class="num">${total}</span></div>
     ${dema}
-    <pre class="share" id="share-text">${text}</pre>
+    <span id="copy-status" role="status"></span><pre hidden class="share" id="share-text">${text}</pre>
     ${notaInstallar()}`, buttons, 'acta');
+  const cells = overlay.querySelectorAll<HTMLButtonElement>('[data-throw]');
+  cells.forEach((cell) => cell.addEventListener('click', () => {
+    const i = Number(cell.dataset.throw);
+    const r = p.results[i];
+    cells.forEach((b) => b.setAttribute('aria-pressed', String(b === cell)));
+    const bonus = r.multiplier > 1 ? ' × ' + String(r.multiplier).replace('.', ',') : '';
+    const or = r.bitllaOr ? ' × 2' : '';
+    const punts = r.total === 1 ? 'punt' : 'punts';
+    const calcul = bonus || or ? r.base + or + bonus + (r.base * (r.bitllaOr ? 2 : 1) * r.multiplier === r.total ? ' = ' : ' ≈ ') : '';
+    const detall = bonus ? 'Estalvi de la tirada anterior' : `${r.bitllotsUsed} ${r.bitllotsUsed === 1 ? 'bitllot' : 'bitllots'}`;
+    const premi = or ? 'Bitlla d’or · ' : '';
+    $('throw-detail').textContent = `Tirada ${i + 1} · ${detall}\n${premi}${calcul}${r.total} ${punts}`;
+  }));
   lligaNotaInstallar(() => showActa(g, record));
 }
 
