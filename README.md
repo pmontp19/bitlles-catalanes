@@ -1,8 +1,20 @@
 # Bitlla!
 
+![Una bitlla dreta a Vilanova](docs/vilanova/hero.png)
+
 Bitlles catalanes en 3D per al mòbil. Tomba'n cinc i deixa'n una dreta: val 10 punts. Totes sis, només 6.
 
 **Estat:** prototip jugable amb estètica realista. La mecànica, el tutorial, les regles, la plantada del dia i la instal·lació com a app funcionen.
+
+## Campanya de Vilanova
+
+Tria **Campanya de Vilanova** al menú. Cada jornada jugues tres tirades. Accepta un encàrrec per guanyar un extra o refusa’l per reduir el temor a la Federació. La confiança modifica el premi i el temor pot apujar l’objectiu. Des de la tercera jornada, un encàrrec fallit pot arribar a un altre veí. La crònica identifica qui ho explica i mostra els darrers dotze balanços.
+
+L’estació canvia cada dues jornades. Consulta els preus del menjar i la llenya, i compra llenya per a la jornada següent si preveus una pujada. Cada llançament desgasta el bitllot 8 punts. Si en fas servir un que ha començat la jornada per sota del 30%, perds una pesseta de prima. El taller el restaura per tres pessetes. La física és la mateixa en tots els modes.
+
+Les compres i les jornades acabades es desen al navegador. Si surts a mitja jornada, la repetiràs amb el mateix vent i les mateixes pubilles. La campanya té un desat propi i no envia resultats al rànquing.
+
+[Captures, referències i proves de Vilanova](docs/world-taste.md)
 
 ## Com es juga
 

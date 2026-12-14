@@ -1,9 +1,10 @@
+import { balanc, compra, previsio, recupera, veins, type Campanya } from './game/campanya';
 import './style.css';
 import { bitllesEnCami, Field, initPhysics, launchFromInput, prediuTrajectoria, STEP, zonaDeCaiguda, type ThrowInput } from './game/physics';
 import { GestFx } from './game/gest-fx';
 import { GameScene } from './game/scene';
 import { SwipeInput } from './game/input';
-import { cheer, knock, unlockAudio, vibrate } from './game/feedback';
+import { aplaudiments, cheer, knock, unlockAudio, vibrate } from './game/feedback';
 import { LESSONS, type Lesson } from './game/tutorial';
 import { PAGINES, questionari, type Pregunta } from './game/regles';
 import { clubIcon } from './game/art';
@@ -31,7 +32,7 @@ const store = {
 };
 
 // ---------- Estat ----------
-type Mode = 'tutorial' | 'partida' | 'daily' | 'regles';
+type Mode = 'tutorial' | 'partida' | 'campanya' | 'daily' | 'regles';
 type Phase = 'menu' | 'card' | 'aim' | 'flight' | 'result' | 'end';
 
 let scene: GameScene;
@@ -122,6 +123,9 @@ function menu() {
     { label: 'Partida ràpida', sub: '9 tirades a 9,5 m', primary: done, onClick: () => startPartida('partida') },
     { label: 'Plantada del dia', sub: avui ? `Avui: ${partidaScore(avui.partida)} punts · nova d'aquí a ${fins(minutsFinsDema())}` : 'Un intent al dia, igual per a tothom', onClick: () => void startDaily() },
   ];
+  if (new URLSearchParams(location.search).get('escenari') !== 'parc') {
+    items.push({ label: 'Campanya de Vilanova', sub: 'Jornada ' + camp.jornada + ' · 3 tirades', onClick: jornada });
+  }
   for (const b of items) actions.appendChild(button(b));
   if (potInstallar() && Number(store.get('partides') ?? 0) >= 1) {
     actions.appendChild(button({ label: 'Instal·la Bitlla!', sub: 'Pantalla completa i sense connexió', flat: true, onClick: () => void proposaInstallar(menu) }));
@@ -291,7 +295,71 @@ function tutorialDone() {
 }
 
 // ---------- Partida i plantada del dia ----------
-function startPartida(mode: 'partida' | 'daily', plan?: DailyPlan) {
+const clauCampanya = 'campanya-vilanova';
+let camp = recupera(store.get(clauCampanya));
+let acceptat = false;
+let usos: BitllotKind[] = [];
+
+function desa(c: Campanya) {
+  camp = c;
+  store.set(clauCampanya, JSON.stringify(camp));
+}
+
+function cronica() {
+  const entrades = camp.cronica.slice().reverse().map(text => {
+    const p = document.createElement('p');
+    p.className = 'small';
+    p.textContent = text;
+    return p.outerHTML;
+  });
+  card('<h2>Crònica de Vilanova</h2>' + entrades.join(''), [
+    { label: 'Jornada següent', primary: true, onClick: jornada },
+    { label: 'Menú', flat: true, onClick: menu },
+  ], 'acta');
+}
+
+function taller() {
+  const { llenya } = previsio(camp);
+  const items: Btn[] = [];
+  if (!camp.estoc && camp.caixa >= llenya) items.push({
+    label: 'Estoca llenya · ' + llenya + ' ptes',
+    sub: 'Cobreix la jornada següent', onClick: () => { desa(compra(camp, 'llenya')); taller(); },
+  });
+  for (const k of ALL_BITLLOTS) {
+    if (camp.estat[k] < 100 && camp.caixa >= 3) items.push({
+      label: 'Repara ' + BITLLOTS[k].name + ' · 3 ptes',
+      onClick: () => { desa(compra(camp, k)); taller(); },
+    });
+  }
+  card(`<h2>Taller · ${camp.caixa} ptes</h2>${camp.estoc ? "<p>Llenya reservada per a la jornada següent.</p>" : ""}
+    <p>${ALL_BITLLOTS.map(k => BITLLOTS[k].name + ' ' + camp.estat[k] + '%').join(' · ')}</p>
+    <p class="small">Cada llançament resta 8 punts de conservació. Si fas servir un bitllot que comença la jornada per sota del 30%, perds la prima d’1 pta. El tir es manté igual.</p>`,
+    [...items, { label: 'Torna', onClick: jornada }]);
+}
+
+function jornada() {
+  const { i, estacio, objectiu, premi, menjar, llenya, pla } = previsio(camp);
+  const v = camp.veins[i];
+  const juga = (si: boolean) => {
+    acceptat = si;
+    usos = [];
+    startPartida('campanya', pla);
+  };
+  card(`<div class="step">Vilanova · ${estacio} · J${camp.jornada}</div>
+    <h2>${veins[i]} et demana un favor</h2>
+    <p>«Ens falten ${objectiu} punts per guanyar el repte del barri. Me’ls fas en tres tirades?»</p>
+    <p class="small">Confiança ${v.confianca} · Temor a la Federació ${v.temor}. Amb 60 de confiança puja el premi. Amb 30 de temor et demanen 18 punts.</p>
+    <p>Caixa ${camp.caixa} ptes · Menjar ${menjar} · Llenya ${camp.reserva ? 'en reserva' : llenya}</p>
+    <p class="small">${camp.jornada <= 2 ? 'Calma' : 'Vent variable'} · 4 ptes fixes i 1 per cada 4 punts. Prima de material +1.</p>`, [
+    { label: 'Accepta · +' + premi + ' ptes si ho fas', sub: 'Si falles, puja el temor i baixa la confiança', primary: true, onClick: () => juga(true) },
+    { label: 'Refusa i juga', sub: '−4 confiança · −5 temor', onClick: () => juga(false) },
+    { label: 'Taller i llenya', onClick: taller },
+    ...(camp.cronica.length ? [{ label: 'Crònica', onClick: cronica }] : []),
+    { label: 'Menú', flat: true, onClick: menu },
+  ]);
+}
+
+function startPartida(mode: 'partida' | 'campanya' | 'daily', plan?: DailyPlan) {
   S.mode = mode;
   S.plan = plan ?? planFromSeed((Math.random() * 2 ** 31) | 0, 0);
   S.partida = newPartida();
@@ -393,9 +461,9 @@ function chooseBench() {
   const ronda = rondaOf(S.tirada) + 1;
   const items = ALL_BITLLOTS.map((k) => {
     const b = BITLLOTS[k];
-    return `<button class="bitllot-pick" data-k="${k}">${clubIcon(k, 96)}<b>${b.name}</b><span>${b.hint}</span></button>`;
+    return `<button class="bitllot-pick" data-k="${k}">${clubIcon(k, 96)}<b>${b.name}</b><span>${b.hint}${S.mode === 'campanya' ? ' · ' + camp.estat[k] + '%' : ''}</span></button>`;
   }).join('');
-  card(`<div class="step">Ronda ${ronda} de 3</div><h2>Quin deixes a la banqueta?</h2><p class="small">Portes 4 bitllots i en llances 3.</p><div class="picks">${items}</div>`, [], 'note');
+  card(`<div class="step">${S.mode === 'campanya' ? 'Vilanova · Jornada ' + camp.jornada : 'Ronda ' + ronda + ' de 3'}</div><h2>Quin deixes a la banqueta?</h2><p class="small">Portes 4 bitllots i en llances 3.${S.mode === 'campanya' ? ' Per sota del 30% perds la prima si el llances.' : ''}</p><div class="picks">${items}</div>`, [], 'note');
   overlay.querySelectorAll<HTMLButtonElement>('.bitllot-pick').forEach((b) => b.addEventListener('click', () => {
     unlockAudio();
     const bench = b.dataset.k as BitllotKind;
@@ -413,6 +481,7 @@ function startTirada() {
   plant(THROW_DISTANCE.infantil, [true, true, true, true, true, true], S.plan.wind[S.tirada]);
   S.startDown = field.down();
   hud.tirada.textContent = `Tirada ${S.tirada + 1}/${TOTAL_TIRADES} · Ronda ${rondaOf(S.tirada) + 1}`;
+  if (S.mode === 'campanya') hud.tirada.textContent = 'Tirada ' + (S.tirada + 1) + '/3 · J' + camp.jornada;
   hud.score.textContent = String(partidaScore(S.partida));
   toAim();
 }
@@ -429,6 +498,13 @@ function tiradaSettled() {
   setTimeout(() => {
     hud.toast.className = 'toast';
     S.tirada++;
+    if (S.mode === 'campanya' && S.tirada >= TIRADES_PER_RONDA) {
+      S.phase = 'end';
+      hud.root.hidden = true;
+      if (acceptat && partidaScore(S.partida) >= previsio(camp).objectiu) aplaudiments();
+      desa(balanc(camp, acceptat, partidaScore(S.partida), usos));
+      return cronica();
+    }
     if (S.tirada >= TOTAL_TIRADES) return endPartida();
     if (S.tirada % TIRADES_PER_RONDA === 0) chooseBench();
     else startTirada();
@@ -543,7 +619,7 @@ function renderRack() {
     const b = BITLLOTS[k];
     const el = document.createElement('button');
     el.className = `club ${S.used.includes(i) ? 'used' : ''} ${i === S.selected ? 'sel' : ''}`;
-    el.innerHTML = `${clubIcon(k, 52)}<span>${b.name}</span>`;
+    el.innerHTML = `${clubIcon(k, 52)}<span>${b.name}${S.mode === 'campanya' ? ' ' + camp.estat[k] + '%' : ''}</span>`;
     el.setAttribute('aria-label', `Bitllot ${b.name}${S.used.includes(i) ? ', ja llançat' : ''}`);
     el.disabled = S.used.includes(i) || S.phase !== 'aim';
     el.addEventListener('click', (e) => { e.stopPropagation(); S.selected = i; renderRack(); maIdle(); });
@@ -602,6 +678,7 @@ swipe.onRelease = (input) => {
   const spec = BITLLOTS[S.hand[S.selected]];
   field.throwClub(input, spec);
   scene.addClub(spec.color);
+  if (S.mode === 'campanya') usos.push(S.hand[S.selected]);
   S.used.push(S.selected);
   S.inputs.push(input);
   S.phase = 'flight';
@@ -743,6 +820,9 @@ async function boot() {
   plant(distanceFor(), [true, true, true, true, true, true], 0);
   hud.root.hidden = true;
   $('loading').remove();
+  if (params0.get('escenari') !== 'parc' && (params0.get('hud') === '0' || params0.has('cam'))) {
+    return (await import('./game/vistes')).vistes(scene, params0.get('cam'));
+  }
   requestAnimationFrame(frame);
   const params = new URLSearchParams(location.search);
   if (params.has('tutorial')) startTutorial(Number(params.get('tutorial')) || 0);

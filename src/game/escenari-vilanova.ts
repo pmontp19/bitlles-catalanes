@@ -66,6 +66,27 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
 
   // ---- Camp: x de -7 a 7, z de -5,5 (fons) a 16 (darrere del tirador) ----
   const X0 = -7, X1 = 7, ZF = -5.5, ZB = 16;
+  // Herba seca i verda al peu exterior de la tanca. Una sola crida de dibuix.
+  const brins = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(1, 1, 4), std(0xffffff, .95), ctx.quality === 'alta' ? 900 : 320,
+  );
+  let llavor = 23;
+  const atzar = () => (llavor = llavor * 16807 % 2147483647) / 2147483647;
+  const bri = new THREE.Object3D();
+  const to = new THREE.Color();
+  let centre = 0;
+  for (let i = 0; i < brins.count; i++) {
+    if (i % 16 === 0) centre = X0 + atzar() * (X1 - X0);
+    const alt = .06 + .24 * atzar() ** 2;
+    bri.rotation.set(atzar() - .5, 0, atzar() - .5);
+    bri.position.set(centre + atzar() * .46 - .23, alt * .4, ZF - .12 - atzar() * .22);
+    bri.scale.set(.012, alt, .008);
+    bri.updateMatrix();
+    brins.setMatrixAt(i, bri.matrix);
+    brins.setColorAt(i, to.setHSL(.12 + atzar() * .11, .33, .22 + atzar() * .24));
+  }
+  brins.receiveShadow = true;
+  root.add(brins);
 
   // ---- Tanca baixa verda: pals, travesser i xarxa ----
   const fenceH = 1.1;

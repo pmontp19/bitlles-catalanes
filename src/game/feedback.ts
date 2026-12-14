@@ -50,3 +50,19 @@ export function cheer(big: boolean) {
     o.stop(t + i * 0.09 + 0.2);
   });
 }
+
+// Aplaudiments curts de la grada, amb cops de mans desfasats.
+export function aplaudiments() {
+  if (!ctx) return;
+  const soroll = ctx.createBuffer(1, Math.floor(ctx.sampleRate * .09), ctx.sampleRate);
+  const samples = soroll.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * Math.exp(-7 * i / samples.length);
+  for (let i = 0; i < 24; i++) {
+    const cop = ctx.createBufferSource(), gain = ctx.createGain();
+    cop.buffer = soroll;
+    cop.playbackRate.value = .6 + Math.random() * .5;
+    gain.gain.value = .09 * (1 - i / 30);
+    cop.connect(gain).connect(ctx.destination);
+    cop.start(ctx.currentTime + i * .04 + Math.random() * .08);
+  }
+}

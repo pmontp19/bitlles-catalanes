@@ -205,6 +205,8 @@ export class GameScene {
     });
   }
 
+  hideTrail() { this.trail.visible = false; }
+
   addClub(color: number) {
     const m = new THREE.Mesh(this.clubGeo, this.clubMatFor(color));
     m.castShadow = true;

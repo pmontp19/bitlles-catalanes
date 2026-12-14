@@ -45,7 +45,7 @@ const ESCENARIS: Record<EscenariId, Escenari> = {
   // La foto 360° és Wide Street 01 (Poly Haven); l'asfalt queda tapat pel camp i la tanca modelats.
   vilanova: {
     hdr: 'vilanova_entorn_1k.hdr', pano: 'vilanova_entorn_4k.jpg', sunInPhoto: new THREE.Vector3(0.477, 0.796, 0.373), rotY: 0, photoHeight: 1.7,
-    groundDiffuse: 'saulo_clar_diffuse_2k.jpg', ground: [30, 44, 4], sun: 3.4, env: 0.85, exposure: 0.95, lines: 'cordill', paint: 'cap', pebbles: 500,
+    groundDiffuse: 'saulo_clar_diffuse_2k.jpg', ground: [30, 44, 4], sun: 3.4, env: 0.85, exposure: 0.8, lines: 'cordill', paint: 'cap', pebbles: 500,
   },
 };
 
@@ -290,11 +290,18 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   sky.rotation.y = ROT_Y;
   scene.add(sky);
   scene.background = null;
-  scene.fog = null;
+  const vilanova = escenari === 'vilanova';
+  scene.fog = vilanova ? new THREE.FogExp2(0xcfe2f2, .002) : null;
+  if (vilanova) {
+    gs.sun.color.set(0xfff1dc);
+    gs.hemi.color.set(0x7fb3ef);
+    gs.hemi.groundColor.set(0xe2d2b8);
+    gs.hemi.intensity = .6;
+  }
 
   // ---- Terra compactat que es fon amb el terra de la foto ----
   const groundMat = new THREE.MeshStandardMaterial({
-    map: tD, normalMap: tN, roughnessMap: tA, aoMap: tA, roughness: 1, metalness: 0,
+    color: vilanova ? 0xcac5be : 0xffffff, map: tD, normalMap: tN, roughnessMap: tA, aoMap: tA, roughness: 1, metalness: 0,
     normalScale: new THREE.Vector2(0.8, 0.8), alphaMap: fadeAlpha(), transparent: true, depthWrite: true,
   });
   // Les textures del terra es repeteixen cada 2 m; l'alfa (sense repetició) fon les vores amb la foto.
@@ -336,7 +343,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     const off = (t: THREE.Texture) => { const c = t.clone(); c.offset.set(i * 0.17, i * 0.31); c.repeat.set(0.6, 1.2); return c; };
     return new THREE.MeshPhysicalMaterial({
       map: off(wD), normalMap: off(wN), roughnessMap: off(wA), aoMap: off(wA), color: tone,
-      roughness: 0.8, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.45,
+      roughness: 0.8, metalness: 0, clearcoat: vilanova ? .12 : .35, clearcoatRoughness: 0.45,
     });
   });
   gs.pinMatFor = (i) => pinMats[i % pinMats.length];
@@ -376,12 +383,21 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   const pebbles = new THREE.InstancedMesh(pebbleGeo, new THREE.MeshStandardMaterial({ roughness: 0.9 }), quality === 'alta' ? E.pebbles : Math.round(E.pebbles / 3));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
   const palette = [0x9a8f84, 0x7d7268, 0xb5aa9c, 0x6b5f55, 0xc4b8a8];
+  let seed = 1979;
+  const rand = vilanova ? () => (seed = seed * 16807 % 2147483647) / 2147483647 : Math.random;
+  let cx = 0, cz = 0;
   for (let i = 0; i < pebbles.count; i++) {
-    const x = (Math.random() - 0.5) * 4.2, z = -2 + Math.random() * 15;
-    if (Math.abs(x) < 0.35 && z > -0.35 && z < 0.12) { i--; continue; } // ni sota les bitlles
-    const s = 0.003 + Math.pow(Math.random(), 4) * 0.02;
-    e.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-    m4.compose(new THREE.Vector3(x, s * 0.2, z), q.setFromEuler(e), new THREE.Vector3(s * (1 + Math.random() * 0.6), s * 0.55, s));
+    if (vilanova && i % 7 === 0) {
+      cx = (rand() - .5) * 4;
+      cz = i < 70 ? rand() * 2 - .8 : rand() * 15 - 2;
+    }
+    const group = vilanova && i % 7 < 5;
+    const x = group ? cx + (rand() - .5) * .32 : (rand() - .5) * 4.2;
+    const z = group ? cz + (rand() - .5) * .48 : -2 + rand() * 15;
+    if (Math.abs(x) < 0.35 && z > -0.35 && z < 0.12) { cx = .5; i--; continue; } // ni sota les bitlles
+    const s = 0.003 + Math.pow(rand(), 4) * 0.02;
+    e.set(rand() * 3, rand() * 3, rand() * 3);
+    m4.compose(new THREE.Vector3(x, s * 0.2, z), q.setFromEuler(e), new THREE.Vector3(s * (1 + rand() * 0.6), s * 0.55, s));
     pebbles.setMatrixAt(i, m4);
     pebbles.setColorAt(i, col.setHex(palette[i % palette.length]));
   }
@@ -430,9 +446,10 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     for (let k = puffs.length - 1; k >= 0; k--) {
       const p = puffs[k];
       p.age += dt;
+      const drag = vilanova ? Math.pow(.96, dt * 60) : .96;
       const attr = p.pts.geometry.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < attr.count; i++) {
-        p.vel[i * 3] *= 0.96; p.vel[i * 3 + 1] = p.vel[i * 3 + 1] * 0.96 - 0.05 * dt; p.vel[i * 3 + 2] *= 0.96;
+        p.vel[i * 3] *= drag; p.vel[i * 3 + 1] = p.vel[i * 3 + 1] * drag - 0.05 * dt; p.vel[i * 3 + 2] *= drag;
         attr.setXYZ(i, attr.getX(i) + p.vel[i * 3] * dt, Math.max(0.01, attr.getY(i) + p.vel[i * 3 + 1] * dt), attr.getZ(i) + p.vel[i * 3 + 2] * dt);
       }
       attr.needsUpdate = true;
