@@ -1,0 +1,62 @@
+{
+  "mati": {
+    "hora": 8,
+    "elevacio": 14.3,
+    "azimut": 73.52,
+    "dir": [
+      0.92919,
+      0.247037,
+      -0.274916
+    ],
+    "baix": "#f4d5b6",
+    "alt": "#6998c4",
+    "sol": "#ffddba",
+    "intensitat": 2.85,
+    "difusa": 0.86
+  },
+  "migdia": {
+    "hora": 13,
+    "elevacio": 66.83,
+    "azimut": 143.12,
+    "dir": [
+      0.236166,
+      0.919308,
+      0.314798
+    ],
+    "baix": "#dce9ef",
+    "alt": "#3980bd",
+    "sol": "#fff6e9",
+    "intensitat": 3.42,
+    "difusa": 0.78
+  },
+  "tarda": {
+    "hora": 17,
+    "elevacio": 47.3,
+    "azimut": 256.89,
+    "dir": [
+      -0.660448,
+      0.734948,
+      0.153818
+    ],
+    "baix": "#eadeca",
+    "alt": "#4b85bb",
+    "sol": "#ffebcf",
+    "intensitat": 3.29,
+    "difusa": 0.83
+  },
+  "vespre": {
+    "hora": 20,
+    "elevacio": 13.85,
+    "azimut": 286.76,
+    "dir": [
+      -0.929685,
+      0.239425,
+      -0.27993
+    ],
+    "baix": "#f1b58b",
+    "alt": "#676e9a",
+    "sol": "#ffad74",
+    "intensitat": 2.35,
+    "difusa": 0.72
+  }
+}

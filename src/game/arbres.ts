@@ -61,7 +61,7 @@ export function arbres(root: T.Object3D, r: () => number, tex: Textures, baixa: 
     desa(grup, new T.Color().setRGB(0.83 * to, to, 0.63 * to));
   }
   // Volums irregulars amb una capa exterior de branquetes que trenca la silueta.
-  function massa(p: T.Vector3, ample: number, alt: number, pi: boolean) {
+  function massa(p: T.Vector3, ample: number, alt: number, pi: boolean, grup = pi ? agulles : fulles) {
     const n = baixa ? 24 : 36;
     const to = 0.62 + 0.52 * r();
     for (let i = 0; i < n; i++) {
@@ -69,7 +69,7 @@ export function arbres(root: T.Object3D, r: () => number, tex: Textures, baixa: 
         y = r() * 1.7 - 0.7,
         radi = ample * Math.sqrt(1 - y * y) * (0.36 + 0.6 * r());
       const q = p.clone().add(new T.Vector3(radi * Math.cos(a), y * alt, radi * Math.sin(a)));
-      brot(pi ? agulles : fulles, q, (0.82 + r() * 0.59) * ample, (1.38 + y * 0.68) * (0.82 + r() * 0.45) * to);
+      brot(grup, q, (0.82 + r() * 0.59) * ample, (1.38 + y * 0.68) * (0.82 + r() * 0.45) * to);
     }
   }
   // Plàtans de la filera. Les forques principals surten de la mateixa creu de poda.
@@ -119,6 +119,19 @@ export function arbres(root: T.Object3D, r: () => number, tex: Textures, baixa: 
     const a = (volta * i) / 150;
     massa(new T.Vector3(14 * Math.sin(a), 0.73, 4 + 17 * Math.cos(a)), 0.86 + r() * 0.45, 0.78 + r() * 0.43, false);
   }
+  // Els pins de ponent projecten ombra sobre els carrils amb el sol de tarda.
+  // Només les capçades properes entren al mapa d'ombres.
+  const properes = lot();
+  for (const [x, z, h] of [[-8.45, 4.65, 6.95], [-8.7, 8.6, 6.8], [-8, 13.3, 7.6]]) {
+    const creu = new T.Vector3(x + .24, h * .61, z);
+    tram(new T.Vector3(x, 0, z), creu, .19);
+    for (let j = 0; j < 7; j++) {
+      const a = volta * (j + r() * .32) / 7;
+      const p = new T.Vector3(x + 1.53 * Math.cos(a), h + r() * .7, z + 1.53 * Math.sin(a));
+      tram(creu, p, .079);
+      massa(p, 1.22 + r() * .65, 1.04, true, properes);
+    }
+  }
   function afegeix(grup: Llista, geo: T.BufferGeometry, mat: T.Material, ombra: boolean) {
     const inst = new T.InstancedMesh(geo, mat, grup.matrius.length);
     grup.matrius.forEach((m, i) => {
@@ -158,6 +171,7 @@ export function arbres(root: T.Object3D, r: () => number, tex: Textures, baixa: 
   for (const [grup, map, tint] of [
     [fulles, mata, 0xb6b8a4],
     [agulles, pi, 0xd3dbc5],
+    [properes, pi, 0xd3dbc5],
     [ramells, brots, 0xf5ebdc],
   ] as const) {
     const material = new T.MeshLambertMaterial({ map, color: tint, side: T.DoubleSide, alphaTest: 0.42 });
@@ -171,6 +185,6 @@ export function arbres(root: T.Object3D, r: () => number, tex: Textures, baixa: 
       `,
       );
     };
-    afegeix(grup, new T.PlaneGeometry(1, 1), material, grup === ramells);
+    afegeix(grup, new T.PlaneGeometry(1, 1), material, grup === ramells || grup === properes);
   }
 }

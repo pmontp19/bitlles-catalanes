@@ -2,6 +2,8 @@
 // camp ample amb diverses pistes, tanca baixa verda amb xarxa i plaques numerades, fanals galvanitzats
 // dins del camp, pèrgola al fons i rètol "Bitlles Catalanes". Tot és decorat: no té física.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import entornUrl from '../../models/entorn.glb?url';
 import { parcVilanova } from './parc-vilanova';
 import { PIN_LAYOUT } from './constants';
 
@@ -23,21 +25,56 @@ export const projectors = [
 const FENCE_GREEN = 0x115439;
 const GALV = 0xb9bcbd;
 
+/** Mata baixa amb fulles corbades i més fosques al peu. L'origen toca el sauló. */
+function mataHerba() {
+  const pts: number[] = [], colors: number[] = [], index: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    const angle = i * 2.4, x = Math.cos(angle), z = Math.sin(angle);
+    const alt = 1 - i * .095, obertura = .2 + i * .085;
+    for (const [d, h, ample, llum] of [[.06, 0, .08, .28], [obertura * .46, .74 * alt, .05, .76]]) {
+      for (const s of [-1, 1]) {
+        pts.push(x * d - z * ample * s, h, z * d + x * ample * s);
+        colors.push(llum, llum, llum);
+      }
+    }
+    pts.push(x * obertura, alt, z * obertura);
+    colors.push(1, .95, .82);
+    const k = i * 5;
+    index.push(k, k + 1, k + 3, k, k + 3, k + 2, k + 2, k + 3, k + 4);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Textura de malla per a la xarxa verda de la tanca. */
-function meshAlpha(): THREE.Texture {
+function meshAlpha(rombes = false): THREE.Texture {
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = c.height = 128;
   const x = c.getContext('2d')!;
   x.fillStyle = '#000';
-  x.fillRect(0, 0, 64, 64);
+  x.fillRect(0, 0, 128, 128);
   x.strokeStyle = '#fff';
-  x.lineWidth = 1.35;
-  for (let i = 0; i <= 64; i += 16) {
-    x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 64); x.stroke();
-    x.beginPath(); x.moveTo(0, i); x.lineTo(64, i); x.stroke();
+  x.lineWidth = rombes ? 1.25 : 1.85;
+  x.beginPath();
+  if (rombes) {
+    for (let i = -128; i <= 128; i += 32) {
+      x.moveTo(i, 0); x.lineTo(i + 128, 128);
+      x.moveTo(i, 128); x.lineTo(i + 128, 0);
+    }
+  } else {
+    for (let i = 0; i <= 128; i += 32) {
+      x.moveTo(i, 0); x.lineTo(i, 128);
+      x.moveTo(0, i); x.lineTo(128, i);
+    }
   }
+  x.stroke();
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
   return t;
 }
 
@@ -67,12 +104,18 @@ function textTexture(lines: { text: string; font: string; color: string }[], w: 
   return t;
 }
 
-export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
+export async function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
+  const { scene: tanca } = await new GLTFLoader().loadAsync(entornUrl);
+  const geometry = (name: string) => {
+    const obj = tanca.getObjectByName(name);
+    if (!(obj instanceof THREE.Mesh)) throw new Error(`Falta la peça ${name} a entorn.glb`);
+    return obj.geometry as THREE.BufferGeometry;
+  };
   const root = new THREE.Group();
   root.name = 'vilanova';
   scene.add(root);
   const std = (color: number, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-  const green = std(FENCE_GREEN, 0.5, 0.3);
+  const green = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .64, metalness: .18 });
   const galv = std(GALV, 0.49, 0.66);
   const shadowy = <T extends THREE.Object3D>(o: T) => { o.castShadow = true; o.receiveShadow = true; return o; };
 
@@ -80,7 +123,8 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   const X0 = -7, X1 = 7, ZF = -5.5, ZB = 16;
   // Herba seca i verda al peu exterior de la tanca. Una sola crida de dibuix.
   const brins = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(1, 1, 4), std(0xffffff, .95), ctx.quality === 'alta' ? 900 : 320,
+    mataHerba(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    ctx.quality === 'alta' ? 195 : 85,
   );
   let llavor = 23;
   const atzar = () => (llavor = llavor * 16807 % 2147483647) / 2147483647;
@@ -88,44 +132,47 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   const to = new THREE.Color();
   let centre = 0;
   for (let i = 0; i < brins.count; i++) {
-    if (i % 16 === 0) centre = X0 + atzar() * (X1 - X0);
-    const alt = .06 + .24 * atzar() ** 2;
-    bri.rotation.set(atzar() - .5, 0, atzar() - .5);
-    bri.position.set(centre + atzar() * .46 - .23, alt * .4, ZF - .12 - atzar() * .22);
-    bri.scale.set(.012, alt, .008);
+    if (i % 5 === 0) centre = X0 + atzar() * (X1 - X0);
+    const alt = .035 + .078 * atzar() ** 2;
+    bri.rotation.set(0, atzar() * Math.PI * 2, 0);
+    bri.position.set(centre + atzar() * .46 - .23, -.004, ZF - .045 - atzar() * .135);
+    bri.scale.set(alt * 1.24, alt, alt);
     bri.updateMatrix();
     brins.setMatrixAt(i, bri.matrix);
-    brins.setColorAt(i, to.setHSL(.12 + atzar() * .11, .33, .22 + atzar() * .24));
+    brins.setColorAt(i, to.setHex(0x5e642e).lerp(new THREE.Color(0xa58b54), atzar() ** 2));
   }
   brins.receiveShadow = true;
   root.add(brins);
 
-  // ---- Tanca baixa verda: pals, travesser i xarxa ----
+  // ---- Tanca de Blender: repetim els muntants i el passamà de metre amb dues crides ----
   const fenceH = 1.32;
-  const postGeo = new THREE.BoxGeometry(0.05, fenceH, 0.05);
   const posts: THREE.Vector3[] = [];
-  for (let x = X0; x <= X1 + 0.01; x += 2) for(const z of [ZF,ZB]) posts.push(new THREE.Vector3(x, fenceH / 2, z));
-  for (let z = ZF + 2; z <= ZB; z += 2) { posts.push(new THREE.Vector3(X0, fenceH / 2, z)); posts.push(new THREE.Vector3(X1, fenceH / 2, z)); }
-  const postInst = new THREE.InstancedMesh(postGeo, green, posts.length);
+  for (let x = X0; x <= X1; x += 2) for (const z of [ZF, ZB]) posts.push(new THREE.Vector3(x, 0, z));
+  for (let z = ZF + 2; z < ZB; z += 2) for (const x of [X0, X1]) posts.push(new THREE.Vector3(x, 0, z));
+  const postInst = new THREE.InstancedMesh(geometry('Muntant'), green, posts.length);
   posts.forEach((p, i) => postInst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
   root.add(shadowy(postInst));
-  const netMat = new THREE.MeshStandardMaterial({ color: FENCE_GREEN, alphaMap: meshAlpha(), transparent: true, side: THREE.DoubleSide, roughness: 0.7, depthWrite:false });
-  const rail = (len: number, x: number, z: number, rotY: number) => {
-    const g = new THREE.Group();
-    const top = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.05), green);
-    top.position.y = fenceH;
-    const net = new THREE.Mesh(new THREE.PlaneGeometry(len, fenceH - 0.05), netMat.clone());
-    net.material.alphaMap = netMat.alphaMap!.clone();
-    net.material.alphaMap.repeat.set(len * 4.8, (fenceH - 0.05) * 1.9);
-    net.position.y = (fenceH - 0.05) / 2;
-    g.add(shadowy(top), net);
-    g.position.set(x, 0, z);
-    g.rotation.y = rotY;
-    return g;
-  };
-  root.add(rail(X1 - X0, 0, ZF, 0), rail(ZB - ZF, X0, (ZF + ZB) / 2, Math.PI / 2), rail(ZB - ZF, X1, (ZF + ZB) / 2, Math.PI / 2));
+  const rail = new THREE.InstancedMesh(geometry('Passama'), green, 4);
+  const netMat = new THREE.MeshStandardMaterial({
+    color: FENCE_GREEN, alphaMap: meshAlpha(true), transparent: true, side: THREE.DoubleSide,
+    roughness: .83, depthWrite: false, opacity: .8, forceSinglePass: true,
+  });
+  const sides = [[X1 - X0, 0, ZF, 0], [X1 - X0, 0, ZB, 0],
+    [ZB - ZF, X0, (ZF + ZB) / 2, Math.PI / 2], [ZB - ZF, X1, (ZF + ZB) / 2, Math.PI / 2]];
+  sides.forEach(([len, x, z, angle], i) => {
+    const transform = new THREE.Matrix4().makeRotationY(angle);
+    rail.setMatrixAt(i, transform.scale(new THREE.Vector3(len, 1, 1)).setPosition(x, fenceH, z));
+    const mesh = new THREE.PlaneGeometry(len, fenceH - .07);
+    // Escala constant als quatre costats per compartir un sol material i una textura.
+    const uv = mesh.attributes.uv;
+    for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * len * 2.8, uv.getY(j) * 3.5);
+    const net = new THREE.Mesh(mesh, netMat);
+    net.position.set(x, fenceH / 2, z);
+    net.rotation.y = angle;
+    root.add(net);
+  });
+  root.add(shadowy(rail));
 
-  root.add(rail(X1-X0,0,ZB,0));
   const xarxa = new THREE.PlaneGeometry(13,.96,100,10);
   const pos=xarxa.attributes.position;
   for(let i=0;i<pos.count;i++){
@@ -135,9 +182,9 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   }
   xarxa.computeVertexNormals();
   const teixit=meshAlpha();
-  teixit.repeat.set(65,5);
+  teixit.repeat.set(48,3.55);
   const proteccio=new THREE.Mesh(xarxa,new THREE.MeshStandardMaterial({
-    color:0x268062,alphaMap:teixit,side:THREE.DoubleSide,transparent:true,depthWrite:false,
+    color:0x346b55,alphaMap:teixit,side:THREE.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
   }));
   proteccio.position.z=ZF+.33;
   root.add(proteccio);
@@ -150,18 +197,14 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
 
   // ---- Plaques numerades a la tanca del fons, una per pista ----
   const lanes = [-4.4, -2.2, 0, 2.2, 4.4];
-  lanes.forEach((x, i) => {
-    const n = 5 + i;
-    const tex = textTexture([{ text: String(n), font: 'bold 78px Georgia, serif', color: '#2a2926' }], 128, 128, '#fffaf0');
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(.255,.285), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
-    plate.position.set(x, 1.125, ZF + 0.035);
-    root.add(plate);
-  });
+  const plates = new THREE.Mesh(geometry('Plaques'), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .53 }));
+  plates.position.z = ZF;
+  root.add(shadowy(plates));
 
   // ---- Rètol "Bitlles Catalanes" penjat a la tanca ----
-  const signTex = textTexture([{ text: ' B i t l l e s   C a t a l a n e s', font: 'bold 78px Georgia, serif', color: '#171412' }], 1280, 112, '#f6f6f2');
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 0.34), new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6 }));
-  sign.position.set(2.3, .815, ZF + .54);
+  const signTex = textTexture([{ text: ' B i t l l e s   C a t a l a n e s', font: 'bold 78px Georgia, serif', color: '#304238' }], 1280, 112, '#e1d8bc');
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.34, .215), new THREE.MeshStandardMaterial({ map: signTex, roughness: .84 }));
+  sign.position.set(2.2, .4, ZF + .49);
   root.add(sign);
 
   // ---- Fanals galvanitzats dins del camp, amb dos projectors ----

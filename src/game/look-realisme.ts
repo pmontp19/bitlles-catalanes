@@ -3,6 +3,9 @@
 // Recursos CC0 de Poly Haven a `public/realisme/` (vegeu LLICENCIES.md).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import saulo from '../../models/saulo.jpg';
+import sauloNormal from '../../models/saulo-normal.jpg';
+import sauloArm from '../../models/saulo-arm.jpg';
 import materialUrl from '../../models/material.glb?url';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
@@ -48,12 +51,12 @@ const ESCENARIS: Record<EscenariId, Escenari> = {
   // Wide Street només aporta la il·luminació indirecta.
   vilanova: {
     hdr: 'vilanova_entorn_1k.hdr', pano: 'vilanova_entorn_4k.jpg', sunInPhoto: new THREE.Vector3(0.477, 0.796, 0.373), rotY: 0, photoHeight: 1.7,
-    groundDiffuse: 'saulo_clar_diffuse_2k.jpg', ground: [30, 44, 4], sun: 3.4, env: 0.85, exposure: 0.91, lines: 'cordill', paint: 'cap', pebbles: 500,
+    groundDiffuse: saulo, ground: [30, 44, 4], sun: 3.4, env: 0.85, exposure: 0.91, lines: 'cordill', paint: 'cap', pebbles: 500,
   },
 };
 
 function loadTex(loader: THREE.TextureLoader, file: string, srgb: boolean, repeat = 1) {
-  return loader.loadAsync(BASE + file).then((t) => {
+  return loader.loadAsync(file.startsWith('/') ? file : BASE + file).then((t) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat, repeat);
     t.anisotropy = 8;
@@ -304,7 +307,7 @@ class CameraPost implements PostFX {
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main(){
           float z = viewZ(vUv); float c = coc(z);
-          vec3 acc = vec3(0.); float wsum = 0.;
+          vec3 acc = texture2D(tCol, vUv).rgb; float wsum = 1.;
           for (int i = 0; i < 20; i++) {
             float a = float(i) * 2.39996; float r = sqrt((float(i) + .5) / 20.);
             vec2 o = vec2(cos(a), sin(a)) * r * c / res;
@@ -341,7 +344,9 @@ class CameraPost implements PostFX {
     this.time = (this.time + 1) % 1000;
     const u = this.mat.uniforms;
     u.focus.value = focus;
-    u.aperture.value = this.aperture * (this.vilanova ? .22 : 1);
+    // Els plans curts desenfoquen la tanca, però mantenen les dues files llegibles.
+    const proximitat = 1 - THREE.MathUtils.smoothstep(focus, 2.2, 6);
+    u.aperture.value = this.aperture * (this.vilanova ? .28 + .24 * proximitat : 1);
     u.time.value = this.time;
     (u.nf.value as THREE.Vector2).set(camera.near, camera.far);
     renderer.setRenderTarget(this.rt);
@@ -367,8 +372,8 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     new RGBELoader().loadAsync(BASE + E.hdr),
     vilanova ? null : loadTex(tl, E.pano, true),
     loadTex(tl, E.groundDiffuse, true, 6),
-    loadTex(tl, 'terra_nor_2k.jpg', false, 6),
-    loadTex(tl, 'terra_arm_2k.jpg', false, 6),
+    loadTex(tl, vilanova ? sauloNormal : 'terra_nor_2k.jpg', false, 6),
+    loadTex(tl, vilanova ? sauloArm : 'terra_arm_2k.jpg', false, 6),
     loadTex(tl, 'fusta_diffuse_1k.jpg', true),
     loadTex(tl, 'fusta_nor_1k.jpg', false),
     loadTex(tl, 'fusta_arm_1k.jpg', false),
@@ -415,14 +420,15 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   }
 
   // ---- Terra compactat que es fon amb el terra de la foto ----
-  const relleu = vilanova ? 0.32 : 0.8;
+  const relleu = vilanova ? 0.94 : 0.8;
   const groundMat = new THREE.MeshStandardMaterial({
     color: vilanova ? 0xcac5be : 0xffffff, map: tD, normalMap: tN, roughnessMap: tA, aoMap: tA, roughness: 1, metalness: 0,
     normalScale: new THREE.Vector2(relleu, relleu), alphaMap: fadeAlpha(), transparent: true, depthWrite: true,
   });
-  // Les textures del terra es repeteixen cada 2 m; l'alfa (sense repetició) fon les vores amb la foto.
+  // Un texel per mil·límetre al sauló. L’alfa es manté en coordenades de pista.
   const [gw, gl, gz] = E.ground;
-  for (const t of [tD, tN, tA]) t.repeat.set(gw / 2, gl / 2);
+  const costat = vilanova ? 2.048 : 2;
+  for (const t of [tD, tN, tA]) t.repeat.set(gw / costat, gl / costat);
   gs.ground.geometry.dispose();
   const superficie = new THREE.PlaneGeometry(gw, gl, vilanova ? 130 : 1, vilanova ? 180 : 1);
   gs.ground.geometry = superficie;
@@ -432,9 +438,11 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     const colors = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
     for (let i=0; i<pos.count; i++) {
       const x=pos.getX(i), z=gz-pos.getY(i);
-      const gra=.04*Math.sin(x*5+z*2)*Math.cos(z*4)+.022*Math.sin(z*12+x*9);
+      const gra = .055*Math.sin(x*5+z*2)*Math.cos(z*4)+.038*Math.sin(z*12+x*9);
+      const centre = x - Math.round(x / 2.2) * 2.2;
+      const trepitjat = Math.exp(-(centre**2) / .32) * (.5 + .5*Math.cos(z*.8 + gra*7));
       const vora=THREE.MathUtils.smoothstep(Math.max(Math.abs(x)-5.4, -z-4.2, z-14)+gra*2,0,1.8);
-      const to=.96+gra+.035*Math.cos(x*2.85)-.33*vora;
+      const to = .98 + gra - .12*trepitjat - .36*vora;
       colors.setXYZ(i,to-.24*vora,to,to-.13*vora);
     }
     superficie.setAttribute('color',colors);
@@ -482,11 +490,11 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   gs.clubGeo = peça(model.scene, 'Bitllot');
   gs.ringGeo = peça(model.scene, 'Anella');
   pintaBitlla(gs.pinGeo, E.paint === 'cap');
-  const ombraCurta = quality === 'baixa';
+  const ombraCurta = quality === 'baixa' && !vilanova;
   gs.decoratePin = (g, i) => {
     // Orientacions diferents perquè les osques no es repeteixin en fila.
     g.children[0].rotation.y = i * 2.4;
-    // En qualitat baixa una sola projecció substitueix les ombres del cos, l'anella i la pintura.
+    // A Vilanova la direcció i la llargada de les ombres depenen de l’hora.
     for (const peça of g.children) peça.castShadow = !ombraCurta;
   };
   gs.ringMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: fD, normalMap: fN, roughnessMap: fA, metalnessMap: fA, roughness: 1, metalness: 1 });
@@ -505,7 +513,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   const pebbleGeo = new THREE.DodecahedronGeometry(1, 0);
   const pebbles = new THREE.InstancedMesh(pebbleGeo, new THREE.MeshStandardMaterial({ roughness: 0.9 }), quality === 'alta' ? E.pebbles : Math.round(E.pebbles / 3));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
-  const palette = [0x9a8f84, 0x7d7268, 0xb5aa9c, 0x6b5f55, 0xc4b8a8];
+  const palette = vilanova ? [0xa18a6c, 0x94775e, 0xbca888, 0x806c58, 0xd1bb9c] : [0x9a8f84, 0x7d7268, 0xb5aa9c, 0x6b5f55, 0xc4b8a8];
   let seed = 1979;
   const rand = vilanova ? () => (seed = seed * 16807 % 2147483647) / 2147483647 : Math.random;
   let cx = 0, cz = 0;
@@ -518,7 +526,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     const x = group ? cx + (rand() - .5) * .32 : (rand() - .5) * 4.2;
     const z = group ? cz + (rand() - .5) * .48 : -2 + rand() * 15;
     if (Math.abs(x) < 0.35 && z > -0.35 && z < 0.12) { cx = .5; i--; continue; } // ni sota les bitlles
-    const s = 0.003 + Math.pow(rand(), 4) * (vilanova ? 0.012 : 0.02);
+    const s = 0.003 + Math.pow(rand(), 4) * (vilanova ? 0.006 : 0.02);
     e.set(rand() * 3, rand() * 3, rand() * 3);
     m4.compose(new THREE.Vector3(x, s * 0.2, z), q.setFromEuler(e), new THREE.Vector3(s * (1 + rand() * 0.6), s * 0.55, s));
     pebbles.setMatrixAt(i, m4);
@@ -592,7 +600,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     );
     const { atmosfera } = await import('./cel-vilanova');
     const { buildVilanova } = await import('./escenari-vilanova');
-    const focus = buildVilanova(scene, {
+    const focus = await buildVilanova(scene, {
       fusta: wD,
       pinGeo: gs.pinGeo,
       pinMat: pinMats[2],

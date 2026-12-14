@@ -37,8 +37,8 @@ export function parcVilanova(root: T.Group, cartell: T.Texture, fusta: T.Texture
     v(0.5 + Math.cos((i * Math.PI) / 6) * j * 0.44, 2.45 - j * 0.46, -10 + Math.sin((i * Math.PI) / 6) * j * 0.35);
   for (let j = 1; j <= 5; j++)
     for (let i = 0; i < 12; i++) {
-      tub(node(i, j), node(i + 1, j), 0.016, 0xb74938);
-      tub(node(i, j), node(i + (j % 2), j - 1), 0.017, 0xc94b38);
+      tub(node(i, j), node(i + 1, j), 0.016, 0x8e5144);
+      tub(node(i, j), node(i + (j % 2), j - 1), 0.017, 0x9f5847);
     }
   for (const x of [-4, -2]) for (const d of [-1, 1]) tub(v(x, 0, -10 + d), v(x, 2.4, -10), 0.036, 0x969b99);
   tub(v(-4, 2.4, -10), v(-2, 2.4, -10), 0.045, 0x999999);
