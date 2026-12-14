@@ -16,6 +16,12 @@ type Ctx = {
   quality: 'alta' | 'baixa';
 };
 
+// Els projectors del model i els cons de llum comparteixen posició i punt de mira.
+export const projectors = [
+  [-3.3, -1.6, 1.4], [3.3, -1.6, 1.4],
+  [-3.3, 7, 4.1], [3.3, 7.5, 4.1],
+] as const;
+
 const FENCE_GREEN = 0x115439;
 const GALV = 0xb9bcbd;
 
@@ -165,7 +171,7 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   const lampGeo = new THREE.BoxGeometry(0.42, 0.28, 0.16);
   const lampMat = std(0x3c3f42, 0.4, 0.6);
   const focus=std(0xd0cdc0);
-  for (const [x, z] of [[-3.3, -1.6], [3.3, -1.6], [-3.3, 7], [3.3, 7.5]] as const) {
+  for (const [x, z, desti] of projectors) {
     const pole = shadowy(new THREE.Mesh(poleGeo, galv));
     pole.position.set(x, 4, z);
     root.add(pole);
@@ -175,7 +181,7 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
     for (const dx of [-0.25, 0.25]) {
       const lamp = shadowy(new THREE.Mesh(lampGeo, lampMat));
       lamp.position.set(x + dx, 8.05, z);
-      lamp.rotation.x = 0.5;
+      lamp.lookAt(x * 0.65 + dx, 0, desti);
       const vidre=new THREE.Mesh(new THREE.BoxGeometry(.37,.23,.012),focus);
       vidre.position.z=.086;
       lamp.add(vidre);

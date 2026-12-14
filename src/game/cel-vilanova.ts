@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { projectors } from './escenari-vilanova';
 import type { Ambient } from './temps';
 import type { GameScene } from './scene';
 
@@ -8,7 +9,7 @@ const llum = {
   migdia: { baix: 0xd7e9ff, alt: 0x1664b1, sol: 0xfff8ec, dir: [-0.15, 0.96, 0.23], intensitat: 3.9 },
   tarda: { baix: 0xe7effd, alt: 0x1265b8, sol: 0xffedcd, dir: [0.75, 0.54, 0.42], intensitat: 4.1 },
   vespre: { baix: 0xffac69, alt: 0x454577, sol: 0xff9752, dir: [0.86, 0.18, -0.46], intensitat: 3.5 },
-  nit: { baix: 0x293855, alt: 0x040d22, sol: 0xe0ecff, dir: [-0.42, 0.89, 0.16], intensitat: 2.2 },
+  nit: { baix: 0x293855, alt: 0x040d22, sol: 0xe0ecff, dir: [-0.42, 0.89, 0.16], intensitat: 0.38 },
 };
 
 export function atmosfera(
@@ -46,8 +47,13 @@ export function atmosfera(
         float h=max(.0,d.y);
         vec3 color=mix(baix,alt,1.-exp(-4.4*h));
         float angle=atan(d.z,d.x)-atan(sol.z,sol.x);
-        vec2 st=vec2(fract(.6+angle*.15915494+rellotge*.00027),.51+asin(h)*.31831);
-        vec3 foto=texture2D(mapa,st).rgb;
+        // Evita que el salt 1→0 del panorama activi el mipmap més borrós.
+        vec2 st=vec2(.6+angle*.15915494+rellotge*.00027,.51+asin(h)*.31831);
+        vec2 dx=dFdx(st), dy=dFdy(st);
+        dx.x-=floor(dx.x+.5);
+        dy.x-=floor(dy.x+.5);
+        vec3 foto=textureGrad(mapa,st,dx,dy).rgb;
+        st.x=fract(st.x);
         // Retira la brillantor solar del panorama. El disc segueix el sol 3D.
         float halo=length((st-vec2(.6,.81))*vec2(1.2,1.));
         foto=mix(alt,foto,smoothstep(.04,.115,halo));
@@ -97,10 +103,11 @@ export function atmosfera(
   gs.onKnockDown = (x, z) => {
     if (!gotes.visible) pols(x, z);
   };
-  const fanals = [-3.3, 3.3].map((x) => {
-    const llum = new T.PointLight(0xffecc8, 0, 18, 2);
-    llum.position.set(x, 7.85, -1.6);
-    scene.add(llum);
+  const fanals = projectors.map(([x, z, desti]) => {
+    const llum = new T.SpotLight(0xffebc9, 0, 17, 0.73, 0.68, 2);
+    llum.position.set(x, 7.85, z);
+    llum.target.position.set(x * 0.65, 0, desti);
+    scene.add(llum, llum.target);
     return llum;
   });
   return ({ hora, temps }: Ambient) => {
@@ -129,6 +136,9 @@ export function atmosfera(
     gotes.visible = plou;
     focus.emissive.set(0xffefcd);
     focus.emissiveIntensity = nit ? 5 : vespre ? 1.5 : 0;
-    for (const f of fanals) f.intensity = nit ? 85 : vespre ? 28 : 0;
+    for (const f of fanals) {
+      f.visible = nit || vespre;
+      f.intensity = nit ? 295 : vespre ? 54 : 0;
+    }
   };
 }
