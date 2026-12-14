@@ -8,8 +8,10 @@ const OUT = process.argv[3] || 'e2e-shots';
 const Q = process.env.E2E_QUERY ?? '&proves';
 require('fs').mkdirSync(OUT, { recursive: true });
 (async () => {
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const p = await (await b.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })).newPage();
+  // E2E_CHANNEL=chrome per fer servir el navegador local amb acceleració gràfica.
+  const channel = process.env.E2E_CHANNEL;
+  const b = await chromium.launch(channel ? { channel, args: ['--enable-unsafe-swiftshader'] } : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const p = await (await b.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: channel ? 1 : 2, hasTouch: true, isMobile: true })).newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   const swipe = async (pts) => { await p.mouse.move(...pts[0]); await p.mouse.down(); for (const q of pts.slice(1)) await p.mouse.move(q[0], q[1], { steps: 4 }); await p.mouse.up(); };
@@ -18,6 +20,24 @@ require('fs').mkdirSync(OUT, { recursive: true });
 
   await p.goto(URL_ + '?tutorial=0' + Q); await p.waitForSelector('.card');
   await p.screenshot({ path: `${OUT}/01-leccio.png`, timeout: 180000 });
+  // Comparació visual amb la mateixa tirada a cada versió, sense completar la partida.
+  if (process.env.E2E_AIM === '1') {
+    try {
+      await p.getByText('Som-hi', { exact: true }).click();
+      await p.waitForTimeout(1300);
+      await p.mouse.move(195, 700);
+      await p.mouse.down();
+      await p.mouse.move(205, 435, { steps: 10 });
+      await p.waitForSelector('.pins .en-cami', { state: 'attached', timeout: 5000 });
+      await p.screenshot({ path: `${OUT}/02-punteria.png` });
+      await p.mouse.up();
+      await p.waitForSelector('.pins .en-cami', { state: 'detached' });
+      await waitThrow();
+      if (errors.length) throw new Error(errors.join('\n'));
+      console.log('OK · punteria');
+    } finally { await b.close(); }
+    return;
+  }
   for (let i = 0; i < 12; i++) {
     if (await p.$('text=Ja saps jugar')) break;
     const btn = await p.$('button:has-text("Som-hi"), button:has-text("Continua")');

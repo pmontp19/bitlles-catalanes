@@ -113,7 +113,14 @@ npm run dev        # http://localhost:5173, també accessible des del mòbil a l
 npm test           # regles, gest, física sense navegador i Worker
 npm run typecheck
 npm run sim        # dificultat per Monte Carlo (N=40 CAT=masculina npm run sim)
+npx playwright install chromium  # només el primer cop si no fas servir Chrome local
 npm run e2e        # amb `npx vite preview --port 4173` engegat: tutorial + partida en un mòbil simulat
+```
+
+Amb Chrome instal·lat, `E2E_CHANNEL=chrome npm run e2e` fa servir l’acceleració del navegador. Per comparar la mateixa punteria en dues versions, engega la previsualització de cada versió i desa les captures en carpetes diferents. Aquesta prova comprova també que els indicadors de les bitlles en trajectòria desapareixen en deixar anar el bitllot.
+
+```sh
+E2E_CHANNEL=chrome E2E_AIM=1 E2E_QUERY='&q=baixa&hora=migdia&temps=sol' npm run e2e -- http://127.0.0.1:4173/ e2e-shots/A
 ```
 
 El codi l'escriuen sobretot agents. Per a l'arquitectura, les convencions i les comprovacions obligatòries després de cada canvi, vegeu [CLAUDE.md](CLAUDE.md).
