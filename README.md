@@ -1,6 +1,6 @@
 # Bitlla!
 
-![Una bitlla dreta a Vilanova](docs/vilanova/hero.png)
+![Una bitlla dreta a Vilanova](docs/vilanova/saulo-tarda.jpg)
 
 Bitlles catalanes en 3D per al mòbil. Tomba'n cinc i deixa'n una dreta: val 10 punts. Totes sis, només 6.
 
@@ -101,7 +101,7 @@ Totes les pantalles fan servir l'estètica realista. Paràmetres opcionals:
 | `?q=baixa` | Realisme sense postprocessat i amb ombres i còdols reduïts, per a mòbils modestos. |
 | `?fps` | Mostra els fotogrames per segon per provar el rendiment en mòbils reals. |
 
-Les formes i colors del realisme es basen en fotos reals de bitlles catalanes recollides a [docs/referencies](docs/referencies/README.md). Els recursos del realisme són CC0 de [Poly Haven](https://polyhaven.com) (vegeu [public/realisme/LLICENCIES.md](public/realisme/LLICENCIES.md)) i pesen uns 7,5 MB. Per guanyar més realisme, el pas següent és escanejar bitlles i bitllots de debò i una pista real.
+Les formes i colors del realisme es basen en fotos reals de bitlles catalanes recollides a [docs/referencies](docs/referencies/README.md). El sauló, les peces de joc, la tanca i la llum de dia tenen [models editables amb Blender](models/README.md). Les textures i els panorames de [Poly Haven](https://polyhaven.com) són CC0 (vegeu [les llicències](public/realisme/LLICENCIES.md)).
 
 ## Desenvolupament
 

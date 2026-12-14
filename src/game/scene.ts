@@ -58,7 +58,7 @@ export class GameScene {
   /** Quan una bitlla passa a estar tombada (pols, so...). */
   onKnockDown: (x: number, z: number) => void = () => {};
   /** Després de moure les bitlles (ombres de contacte...). */
-  afterSync: (pins: (BodyState | null)[]) => void = () => {};
+  afterSync: (pins: (BodyState | null)[], clubs: BodyState[]) => void = () => {};
   /** Coses que s'animen cada fotograma (partícules...). */
   tickers: ((dt: number) => void)[] = [];
   post: PostFX | null = null;
@@ -253,7 +253,7 @@ export class GameScene {
       if (d && !this.prevDown[i] && pins[i]) this.onKnockDown(pins[i]!.x, pins[i]!.z);
     });
     this.prevDown = [...down];
-    this.afterSync(pins);
+    this.afterSync(pins, clubs);
     const last = clubs[clubs.length - 1];
     if (last && this.trail.visible) {
       // Esvaeix la predicció a l'entrada de la plantada perquè es vegi el contacte real.

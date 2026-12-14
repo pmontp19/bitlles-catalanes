@@ -9,7 +9,7 @@ import sauloArm from '../../models/saulo-arm.jpg';
 import materialUrl from '../../models/material.glb?url';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
-import { LANE_WIDTH } from './constants';
+import { BITLLOTS_PER_TIRADA, LANE_WIDTH } from './constants';
 import { BITLLOTS } from './rules';
 import type { CameraMode, GameScene, PostFX } from './scene';
 
@@ -535,19 +535,54 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   pebbles.castShadow = pebbles.receiveShadow = true;
   scene.add(pebbles);
 
-  // ---- Ombra de contacte: taca difusa sota cada bitlla ----
+  // Grans de quars i mica a la zona que es veu de prop. Un sol lot, sense
+  // mapa d'ombres propi: els grans fan entre 2 i 7 mm de diàmetre.
+  if (vilanova) {
+    const grans = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),
+      new THREE.MeshLambertMaterial(), quality === 'alta' ? 3500 : 1500);
+    const minerals = [0x948a7d, 0xab9b88, 0x857b70, 0xc2b39e, 0xafa79d];
+    const pos = new THREE.Vector3(), escala = new THREE.Vector3();
+    for (let i = 0; i < grans.count; i++) {
+      const radi = .001 + .0025 * rand() ** 2;
+      pos.set((rand() - .5) * 3.8, .0011, rand() * 2.7 - 1.3);
+      escala.set(radi, radi * .46, radi * (.6 + .6 * rand()));
+      e.set(.35 * rand(), Math.PI * rand(), .24 * rand());
+      grans.setMatrixAt(i, m4.compose(pos, q.setFromEuler(e), escala));
+      grans.setColorAt(i, col.setHex(minerals[i % minerals.length]));
+    }
+    grans.receiveShadow = true;
+    scene.add(grans);
+  }
+
+  // ---- Ombres de contacte ----
   const blob = new THREE.MeshBasicMaterial({ map: ombraSprite(ombraCurta), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const plaOmbra = new THREE.PlaneGeometry(0.17, 0.17);
-  const blobs = Array.from({ length: 6 }, () => {
+  const ombra = () => {
     const m = new THREE.Mesh(plaOmbra, blob.clone());
     m.visible = false;
     m.rotation.x = -Math.PI / 2;
     m.renderOrder = 1;
     scene.add(m);
     return m;
-  });
+  };
+  const blobs = Array.from({ length: 6 }, ombra);
+  const sotaBitllots = Array.from({ length: BITLLOTS_PER_TIRADA }, ombra);
   const direccio = new THREE.Vector2();
-  gs.afterSync = (pins) => {
+  gs.afterSync = (pins, clubs) => {
+    sotaBitllots.forEach((m, i) => {
+      const club = clubs[i];
+      m.visible = !!club && club.y < .24;
+      if (!m.visible) return;
+      const { x, y, z, w } = club.q;
+      const dx = 2 * (x * y - z * w), dz = 2 * (y * z + x * w);
+      const up = 1 - 2 * (x * x + z * z);
+      const h = Math.min(club.y - .08 * up - .04, club.y + .14 * up - .02);
+      m.material.opacity = .68 * (1 - THREE.MathUtils.smoothstep(h, 0, .09));
+      m.visible = m.material.opacity > 0;
+      m.position.set(club.x, .004, club.z);
+      m.rotation.set(-Math.PI / 2, 0, -Math.atan2(dz, dx), 'YXZ');
+      m.scale.set(.62 + 1.57 * Math.hypot(dx, dz), .68, 1);
+    });
     if (ombraCurta) {
       const { position: sol, target } = gs.sun;
       direccio.set(target.position.x - sol.x, target.position.z - sol.z).setLength(.27);
