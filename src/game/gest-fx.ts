@@ -114,6 +114,12 @@ export class GestFx {
         c.fillStyle = '#fffaf0';
         for (const vora of [y, y + h]) c.fillRect(gx - gw / 2 - 3, vora - 1, gw + 6, 2);
       }
+      // El cursor marca la força exacta fins i tot sobre la franja del mateix color.
+      const nivell = gy + gh - fh;
+      c.fillStyle = '#172d23';
+      roundRect(c, gx - gw / 2 - 5, nivell - 3, gw + 10, 6, 3); c.fill();
+      c.fillStyle = '#fffaf0';
+      c.fillRect(gx - gw / 2 - 3, nivell - 1, gw + 6, 2);
       label(c, TEXT[this.zona], gx, gy - 12);
     }
     c.globalAlpha = 1;

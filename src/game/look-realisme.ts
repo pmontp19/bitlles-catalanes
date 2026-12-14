@@ -226,12 +226,13 @@ function fadeAlpha(): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
-function dustSprite(): THREE.Texture {
+function dustSprite(contact = false): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const x = c.getContext('2d')!;
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, 'rgba(255,255,255,0.9)');
+  if (contact) g.addColorStop(.54, 'rgba(255,255,255,0.72)');
   g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g;
   x.fillRect(0, 0, 64, 64);
@@ -375,9 +376,10 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   }
 
   // ---- Terra compactat que es fon amb el terra de la foto ----
+  const relleu = vilanova ? 0.32 : 0.8;
   const groundMat = new THREE.MeshStandardMaterial({
     color: vilanova ? 0xcac5be : 0xffffff, map: tD, normalMap: tN, roughnessMap: tA, aoMap: tA, roughness: 1, metalness: 0,
-    normalScale: new THREE.Vector2(0.8, 0.8), alphaMap: fadeAlpha(), transparent: true, depthWrite: true,
+    normalScale: new THREE.Vector2(relleu, relleu), alphaMap: fadeAlpha(), transparent: true, depthWrite: true,
   });
   // Les textures del terra es repeteixen cada 2 m; l'alfa (sense repetició) fon les vores amb la foto.
   const [gw, gl, gz] = E.ground;
@@ -391,9 +393,9 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     const colors = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
     for (let i=0; i<pos.count; i++) {
       const x=pos.getX(i), z=gz-pos.getY(i);
-      const gra=.07*Math.sin(x*5+z*2)*Math.cos(z*4)+.04*Math.sin(z*12+x*9);
+      const gra=.04*Math.sin(x*5+z*2)*Math.cos(z*4)+.022*Math.sin(z*12+x*9);
       const vora=THREE.MathUtils.smoothstep(Math.max(Math.abs(x)-5.4, -z-4.2, z-14)+gra*2,0,1.8);
-      const to=.96+gra+.075*Math.cos(x*2.85)-.33*vora;
+      const to=.96+gra+.035*Math.cos(x*2.85)-.33*vora;
       colors.setXYZ(i,to-.24*vora,to,to-.13*vora);
     }
     superficie.setAttribute('color',colors);
@@ -459,16 +461,15 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   const red = paint(0xb8322a), yellow = paint(0xe0b23a);
   const band = (y0: number, y1: number) => lathe([[0, y0], [0.0212, y0], [0.0212, y1], [0, y1]].map(([r, y]) => [r + (y > 0.4 ? 0 : 0.0006), y]) as [number, number][], 32);
   const bandRed = band(0.392, 0.402), bandYellow = band(0.404, 0.409);
+  const ombraCurta = quality === 'baixa';
   gs.decoratePin = (g) => {
     if (E.paint === 'cap') {
-      const h = new THREE.Mesh(headGeo, headPaint);
-      h.castShadow = true;
-      g.add(h);
-      return;
+      g.add(new THREE.Mesh(headGeo, headPaint));
+    } else {
+      g.add(new THREE.Mesh(bandRed, red), new THREE.Mesh(bandYellow, yellow));
     }
-    const a = new THREE.Mesh(bandRed, red), b = new THREE.Mesh(bandYellow, yellow);
-    a.castShadow = b.castShadow = true;
-    g.add(a, b);
+    // En qualitat baixa una sola projecció substitueix les ombres del cos, l'anella i la pintura.
+    for (const peça of g.children) peça.castShadow = !ombraCurta;
   };
   gs.ringMat = new THREE.MeshStandardMaterial({ map: fD, normalMap: fN, roughnessMap: fA, metalnessMap: fA, roughness: 1, metalness: 1 });
 
@@ -499,7 +500,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     const x = group ? cx + (rand() - .5) * .32 : (rand() - .5) * 4.2;
     const z = group ? cz + (rand() - .5) * .48 : -2 + rand() * 15;
     if (Math.abs(x) < 0.35 && z > -0.35 && z < 0.12) { cx = .5; i--; continue; } // ni sota les bitlles
-    const s = 0.003 + Math.pow(rand(), 4) * 0.02;
+    const s = 0.003 + Math.pow(rand(), 4) * (vilanova ? 0.012 : 0.02);
     e.set(rand() * 3, rand() * 3, rand() * 3);
     m4.compose(new THREE.Vector3(x, s * 0.2, z), q.setFromEuler(e), new THREE.Vector3(s * (1 + rand() * 0.6), s * 0.55, s));
     pebbles.setMatrixAt(i, m4);
@@ -509,25 +510,42 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   scene.add(pebbles);
 
   // ---- Ombra de contacte: taca difusa sota cada bitlla ----
-  const blob = new THREE.MeshBasicMaterial({ map: dustSprite(), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+  const blob = new THREE.MeshBasicMaterial({ map: dustSprite(ombraCurta), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+  const plaOmbra = new THREE.PlaneGeometry(0.17, 0.17);
   const blobs = Array.from({ length: 6 }, () => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), blob.clone());
+    const m = new THREE.Mesh(plaOmbra, blob.clone());
+    m.visible = false;
     m.rotation.x = -Math.PI / 2;
     m.renderOrder = 1;
     scene.add(m);
     return m;
   });
+  const direccio = new THREE.Vector2();
   gs.afterSync = (pins) => {
+    if (ombraCurta) {
+      const { position: sol, target } = gs.sun;
+      direccio.set(target.position.x - sol.x, target.position.z - sol.z).setLength(.27);
+    }
     pins.forEach((p, i) => {
       const m = blobs[i];
       m.visible = !!p;
       if (!p) return;
-      // A Vilanova, projectem l’eix de la bitlla a terra per orientar l’ombra.
       const up = 1 - 2 * (p.q.x * p.q.x + p.q.z * p.q.z);
-      if (vilanova) {
+      if (ombraCurta || vilanova) {
         const { x, y, z, w } = p.q;
         const dx = 2 * (x * y - z * w),
           dz = 2 * (y * z + x * w);
+        if (ombraCurta) {
+          // Projectem la base i el centre del cap. En tombar-se, l'ombra segueix tot el cos.
+          const sx = .4775 * (dx + up * direccio.x), sz = .4775 * (dz + up * direccio.y);
+          const aire = Math.max(0, p.y + Math.min(0, .4775 * up) - .045);
+          m.position.set(p.x + p.y * direccio.x + sx / 2, .004, p.z + p.y * direccio.y + sz / 2);
+          m.rotation.set(-Math.PI / 2, 0, -Math.atan2(sz, sx), 'YXZ');
+          m.scale.set((.14 + Math.hypot(sx, sz)) / .17, .87, 1);
+          m.material.opacity = (.26 + .43 * gs.sun.shadow.intensity) * Math.max(0, 1 - aire * 4);
+          m.visible = m.material.opacity > 0;
+          return;
+        }
         const length = Math.hypot(dx, dz);
         m.position.set(p.x + dx * 0.23, 0.004, p.z + dz * 0.23);
         m.rotation.set(-Math.PI / 2, 0, -Math.atan2(dz, dx), 'YXZ');

@@ -131,7 +131,7 @@ export function atmosfera(
     hemi.intensity = nit ? 0.32 : vespre ? 0.65 : 0.45 + nuvol * 1.15;
     scene.environmentIntensity = nit ? 0.12 : vespre ? 0.42 : 0.39 + nuvol * 0.14;
     scene.fog = new T.FogExp2(u.baix.value, { sol: 0.009, nuvol: 0.016, pluja: 0.031, boira: 0.063 }[temps]);
-    terra.color.set(plou ? 0x837668 : 0xe4d2b4);
+    terra.color.set(plou ? 0x837668 : 0xd9bfa6);
     terra.roughness = plou ? 0.34 : 0.98;
     gotes.visible = plou;
     focus.emissive.set(0xffefcd);
