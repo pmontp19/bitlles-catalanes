@@ -243,3 +243,19 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .fps { position: absolute; left: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); font: 600 11px ui-monospace, Menlo, monospace; background: rgba(0, 0, 0, .55); color: #fff; padding: 3px 6px; border-radius: 4px; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) { .hint, .rack.point .club { animation: none; } .toast { transition: none; } }
+
+#overlay.ambient { align-items: end; background: linear-gradient(transparent 58%, #1b181455); }
+.ambient .card { padding: 14px 18px; gap: 8px; }
+.ambient .actions, .tria-temps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tria-temps label { min-width: 0; font: 600 14px var(--ui); }
+.vista-temps { display:flex; gap:10px; align-items:center; font:700 19px var(--sign); }
+.vista-temps select, .tria-temps select {
+  display:block; width:100%; margin-top:4px; padding: 10px 4px; color: var(--ink);
+  background: #fffaf0; border: 1px solid var(--paper-edge); border-radius: 4px; font: 600 16px var(--sign);
+}
+@media (orientation:landscape) and (max-height:520px) {
+  #overlay.ambient { padding: 6px; }
+  .ambient .card { width: min(650px,100%); grid-template-columns: 1.5fr 1fr; align-items:end; }
+  .ambient .vista-temps { font-size:0; gap:0; }
+  .ambient .card { grid-template-columns: 1fr 2fr 1.6fr; }
+}

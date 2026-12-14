@@ -2,9 +2,11 @@
 // camp ample amb diverses pistes, tanca baixa verda amb xarxa i plaques numerades, fanals galvanitzats
 // dins del camp, pèrgola al fons i rètol "Bitlles Catalanes". Tot és decorat: no té física.
 import * as THREE from 'three';
+import { parcVilanova } from './parc-vilanova';
 import { PIN_LAYOUT } from './constants';
 
 type Ctx = {
+  fusta: THREE.Texture;
   pinGeo: THREE.BufferGeometry;
   pinMat: THREE.Material;
   ringMat: THREE.Material;
@@ -14,7 +16,7 @@ type Ctx = {
   quality: 'alta' | 'baixa';
 };
 
-const FENCE_GREEN = 0x1f6b47;
+const FENCE_GREEN = 0x115439;
 const GALV = 0xb9bcbd;
 
 /** Textura de malla per a la xarxa verda de la tanca. */
@@ -25,7 +27,7 @@ function meshAlpha(): THREE.Texture {
   x.fillStyle = '#000';
   x.fillRect(0, 0, 64, 64);
   x.strokeStyle = '#fff';
-  x.lineWidth = 3;
+  x.lineWidth = 1.35;
   for (let i = 0; i <= 64; i += 16) {
     x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 64); x.stroke();
     x.beginPath(); x.moveTo(0, i); x.lineTo(64, i); x.stroke();
@@ -49,6 +51,12 @@ function textTexture(lines: { text: string; font: string; color: string }[], w: 
     x.fillStyle = l.color;
     x.fillText(l.text, w / 2, (h / (lines.length + 1)) * (i + 1));
   });
+  if (lines[0].text.includes('B i t')) {
+    x.fillStyle='#be1740';
+    x.beginPath();
+    x.moveTo(98,13); x.bezierCurveTo(68,34,10,6,52,96);
+    x.bezierCurveTo(43,43,91,67,98,13); x.fill();
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -61,7 +69,7 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   scene.add(root);
   const std = (color: number, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const green = std(FENCE_GREEN, 0.5, 0.3);
-  const galv = std(GALV, 0.35, 0.9);
+  const galv = std(GALV, 0.49, 0.66);
   const shadowy = <T extends THREE.Object3D>(o: T) => { o.castShadow = true; o.receiveShadow = true; return o; };
 
   // ---- Camp: x de -7 a 7, z de -5,5 (fons) a 16 (darrere del tirador) ----
@@ -89,21 +97,22 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   root.add(brins);
 
   // ---- Tanca baixa verda: pals, travesser i xarxa ----
-  const fenceH = 1.1;
+  const fenceH = 1.32;
   const postGeo = new THREE.BoxGeometry(0.05, fenceH, 0.05);
   const posts: THREE.Vector3[] = [];
-  for (let x = X0; x <= X1 + 0.01; x += 2) posts.push(new THREE.Vector3(x, fenceH / 2, ZF));
+  for (let x = X0; x <= X1 + 0.01; x += 2) for(const z of [ZF,ZB]) posts.push(new THREE.Vector3(x, fenceH / 2, z));
   for (let z = ZF + 2; z <= ZB; z += 2) { posts.push(new THREE.Vector3(X0, fenceH / 2, z)); posts.push(new THREE.Vector3(X1, fenceH / 2, z)); }
   const postInst = new THREE.InstancedMesh(postGeo, green, posts.length);
   posts.forEach((p, i) => postInst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
   root.add(shadowy(postInst));
-  const netMat = new THREE.MeshStandardMaterial({ color: FENCE_GREEN, alphaMap: meshAlpha(), transparent: true, side: THREE.DoubleSide, roughness: 0.7, alphaTest: 0.3 });
+  const netMat = new THREE.MeshStandardMaterial({ color: FENCE_GREEN, alphaMap: meshAlpha(), transparent: true, side: THREE.DoubleSide, roughness: 0.7, depthWrite:false });
   const rail = (len: number, x: number, z: number, rotY: number) => {
     const g = new THREE.Group();
     const top = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.05), green);
     top.position.y = fenceH;
     const net = new THREE.Mesh(new THREE.PlaneGeometry(len, fenceH - 0.05), netMat.clone());
-    (net.material as THREE.MeshStandardMaterial).alphaMap!.repeat.set(len * 8, (fenceH - 0.05) * 8);
+    net.material.alphaMap = netMat.alphaMap!.clone();
+    net.material.alphaMap.repeat.set(len * 4.8, (fenceH - 0.05) * 1.9);
     net.position.y = (fenceH - 0.05) / 2;
     g.add(shadowy(top), net);
     g.position.set(x, 0, z);
@@ -112,58 +121,86 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   };
   root.add(rail(X1 - X0, 0, ZF, 0), rail(ZB - ZF, X0, (ZF + ZB) / 2, Math.PI / 2), rail(ZB - ZF, X1, (ZF + ZB) / 2, Math.PI / 2));
 
+  root.add(rail(X1-X0,0,ZB,0));
+  const xarxa = new THREE.PlaneGeometry(13,.96,100,10);
+  const pos=xarxa.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i), y=pos.getY(i)+.48;
+    const panxa=Math.sin((x+6.5)*Math.PI/3.25)**2;
+    pos.setXYZ(i,x,y*(1-.12*panxa)+.01,.32*(1-y)**2+.12*panxa);
+  }
+  xarxa.computeVertexNormals();
+  const teixit=meshAlpha();
+  teixit.repeat.set(65,5);
+  const proteccio=new THREE.Mesh(xarxa,new THREE.MeshStandardMaterial({
+    color:0x268062,alphaMap:teixit,side:THREE.DoubleSide,transparent:true,depthWrite:false,
+  }));
+  proteccio.position.z=ZF+.33;
+  root.add(proteccio);
+  for(const x of [-6.5,-3.25,3.25,6.5]){
+    const pal=shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.035,.044,1,10),std(0xf4d45a)));
+    pal.position.set(x,.5,ZF+.32);
+    root.add(pal);
+  }
+  parcVilanova(root,textTexture([{text:'XURRERIA',font:'bold 104px Georgia, serif',color:'#e4b86e'}],1024,128,'#1b1715'),ctx.fusta);
+
   // ---- Plaques numerades a la tanca del fons, una per pista ----
   const lanes = [-4.4, -2.2, 0, 2.2, 4.4];
   lanes.forEach((x, i) => {
     const n = 5 + i;
-    const tex = textTexture([{ text: String(n), font: 'bold 72px system-ui, sans-serif', color: '#ffffff' }], 128, 128, '#1f6b47');
-    const plate = new THREE.Mesh(new THREE.CircleGeometry(0.11, 32), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
-    plate.position.set(x, 0.32, ZF + 0.035);
+    const tex = textTexture([{ text: String(n), font: 'bold 78px Georgia, serif', color: '#2a2926' }], 128, 128, '#fffaf0');
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(.255,.285), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
+    plate.position.set(x, 1.125, ZF + 0.035);
     root.add(plate);
   });
 
   // ---- Rètol "Bitlles Catalanes" penjat a la tanca ----
-  const signTex = textTexture([{ text: 'Bitlles Catalanes', font: 'italic bold 120px Georgia, serif', color: '#2a4f8a' }], 1024, 160, '#f6f6f2');
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.38), new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6 }));
-  sign.position.set(-2.9, 0.82, ZF + 0.04);
+  const signTex = textTexture([{ text: ' B i t l l e s   C a t a l a n e s', font: 'bold 78px Georgia, serif', color: '#171412' }], 1280, 112, '#f6f6f2');
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 0.34), new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6 }));
+  sign.position.set(2.3, .815, ZF + .54);
   root.add(sign);
 
   // ---- Fanals galvanitzats dins del camp, amb dos projectors ----
   const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 8, 16);
   const lampGeo = new THREE.BoxGeometry(0.42, 0.28, 0.16);
   const lampMat = std(0x3c3f42, 0.4, 0.6);
+  const focus=std(0xd0cdc0);
   for (const [x, z] of [[-3.3, -1.6], [3.3, -1.6], [-3.3, 7], [3.3, 7.5]] as const) {
     const pole = shadowy(new THREE.Mesh(poleGeo, galv));
     pole.position.set(x, 4, z);
     root.add(pole);
+    const barra=shadowy(new THREE.Mesh(new THREE.BoxGeometry(1.02,.06,.09),galv));
+    barra.position.set(x,7.92,z);
+    root.add(barra);
     for (const dx of [-0.25, 0.25]) {
       const lamp = shadowy(new THREE.Mesh(lampGeo, lampMat));
       lamp.position.set(x + dx, 8.05, z);
       lamp.rotation.x = 0.5;
+      const vidre=new THREE.Mesh(new THREE.BoxGeometry(.37,.23,.012),focus);
+      vidre.position.z=.086;
+      lamp.add(vidre);
       root.add(lamp);
     }
   }
 
   // ---- Pèrgola al fons, darrere la tanca ----
   const pergola = new THREE.Group();
-  const pz = ZF - 3.2, plen = 18, pd = 3.6, ph = 3.1;
+  const pz = ZF - 2.35, plen = 18, pd = 3.6, ph = 3.7;
   const dark = std(0x4a4d50, 0.5, 0.6);
-  for (let x = -plen / 2; x <= plen / 2 + 0.01; x += 3) for (const z of [pz - pd / 2, pz + pd / 2]) {
-    const p = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.09, ph, 0.09), dark));
+  for (let x = -plen / 2; x <= plen / 2 + 0.01; x += 4.5) for (const z of [pz - pd / 2, pz + pd / 2]) {
+    const p = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.058,.058,ph,10), galv));
     p.position.set(x, ph / 2, z);
     pergola.add(p);
   }
   const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(plen, 0.04, 0.09), dark, 22);
   for (let i = 0; i < 22; i++) slats.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, ph + 0.05, pz - pd / 2 + (i / 21) * pd));
   pergola.add(shadowy(slats));
+  for(const dz of [-pd/2,pd/2]){
+    const biga=shadowy(new THREE.Mesh(new THREE.BoxGeometry(plen,.16,.12),galv));
+    biga.position.set(0,ph,pz+dz);
+    pergola.add(biga);
+  }
   root.add(pergola);
-
-  // ---- Tanques altes de malla negra d'altres pistes, al fons ----
-  const tallNet = new THREE.MeshStandardMaterial({ color: 0x1b1d1f, alphaMap: meshAlpha(), transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
-  (tallNet.alphaMap as THREE.Texture).repeat.set(60, 20);
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(14, 4.5), tallNet);
-  wall.position.set(-9, 2.25, ZF - 6.5);
-  root.add(wall);
 
   // ---- Pistes del costat amb jocs de bitlles (decorat) ----
   const blue = ctx.paint(0x2f6fb3);
@@ -199,5 +236,5 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
       root.add(s);
     }
   }
-  return root;
+  return focus;
 }

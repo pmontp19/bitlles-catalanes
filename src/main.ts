@@ -1,3 +1,4 @@
+import { ambient, cels, hores, type Ambient } from './game/temps';
 import { balanc, compra, previsio, recupera, veins, type Campanya } from './game/campanya';
 import './style.css';
 import { bitllesEnCami, Field, initPhysics, launchFromInput, prediuTrajectoria, STEP, zonaDeCaiguda, type ThrowInput } from './game/physics';
@@ -98,6 +99,67 @@ function card(html: string, buttons: Btn[], variant: Variant = 'paper') {
 }
 function closeCard() { overlay.hidden = true; overlay.innerHTML = ''; }
 
+const paramsAmbient = new URLSearchParams(location.search);
+let condicions = ambient(paramsAmbient.get('hora') ?? store.get('vilanova-hora'),
+  paramsAmbient.get('temps') ?? store.get('vilanova-temps'));
+let canviaTemps: ((a: Ambient) => void) | undefined;
+
+function triaTemps() {
+  const opcions = (valors: Record<string,string>, actiu: string) => Object.entries(valors)
+    .map(([k,v]) => `<option value="${k}" ${k === actiu ? 'selected' : ''}>${v}</option>`).join('');
+  plant(THROW_DISTANCE.infantil, Array(6).fill(true), 0);
+  hud.root.hidden = true;
+  scene.sync(field.pinStates(), [], null, field.down(), S.t);
+  const mostra = () => {
+    const cam = scene.camera;
+    const vertical = cam.aspect < 1;
+    const vista = overlay.querySelector('select')!.value;
+    cam.fov = vertical ? 56 : 40;
+    cam.updateProjectionMatrix();
+    if (vista === 'xurreria') {
+      cam.position.set(-1.6, 1.65, 2.2);
+      cam.lookAt(-9.8, vertical ? .34 : 1.35, -2);
+    } else if (vista === 'fons') {
+      cam.position.set(.2, 1.55, 5);
+      cam.lookAt(.95, vertical ? .1 : 1.6, -5);
+    } else if (vista === 'passeig') {
+      cam.position.set(-4.2, 1.62, 12.5);
+      cam.lookAt(5, vertical ? .25 : 1.4, -2);
+    } else {
+      cam.position.set(.35, 1.64, 12.4);
+      cam.lookAt(0, vertical ? -.35 : .8, -3);
+    }
+  };
+  const tria = () => {
+    const [, hora, temps] = Array.from(overlay.querySelectorAll('select'));
+    return ambient(hora.value, temps.value);
+  };
+  const sortir = (desa: boolean) => {
+    if (desa) {
+      condicions = tria();
+      store.set('vilanova-hora', condicions.hora);
+      store.set('vilanova-temps', condicions.temps);
+    }
+    canviaTemps?.(condicions);
+    overlay.classList.remove('ambient');
+    removeEventListener('resize', mostra);
+    scene.updateCamera('aim', undefined, 0, true);
+    menu();
+  };
+  card(`<label class="vista-temps">Vilanova
+    <select id="vista">${opcions({pista:'Pista',fons:'Pèrgola',xurreria:'Xurreria',passeig:'Passeig'},'pista')}</select></label>
+    <div class="tria-temps"><label>Hora<select id="hora">${opcions(hores,condicions.hora)}</select></label>
+    <label>Temps<select id="temps">${opcions(cels,condicions.temps)}</select></label></div>`,
+    [{label:'Aplica',primary:true,onClick:()=>sortir(true)}, {label:'Cancel·la',flat:true,onClick:()=>sortir(false)}]);
+  overlay.classList.add('ambient');
+  overlay.querySelectorAll('select').forEach(el => el.addEventListener('change', () => {
+    if (el.id === 'vista') mostra();
+    else canviaTemps?.(tria());
+  }));
+  addEventListener('resize', mostra);
+  mostra();
+}
+
 // ---------- Menú ----------
 function menu() {
   S.phase = 'menu';
@@ -126,6 +188,7 @@ function menu() {
   if (new URLSearchParams(location.search).get('escenari') !== 'parc') {
     items.push({ label: 'Campanya de Vilanova', sub: 'Jornada ' + camp.jornada + ' · 3 tirades', onClick: jornada });
   }
+  if (canviaTemps) items.push({label:'Hora i temps',sub:hores[condicions.hora]+' · '+cels[condicions.temps],onClick:triaTemps});
   for (const b of items) actions.appendChild(button(b));
   if (potInstallar() && Number(store.get('partides') ?? 0) >= 1) {
     actions.appendChild(button({ label: 'Instal·la Bitlla!', sub: 'Pantalla completa i sense connexió', flat: true, onClick: () => void proposaInstallar(menu) }));
@@ -811,7 +874,8 @@ async function boot() {
     $('loading').textContent = 'Carregant la plaça…';
     const { applyRealisme } = await import('./game/look-realisme');
     const escenari = params0.get('escenari') === 'parc' ? 'parc' : 'vilanova';
-    await applyRealisme(scene, params0.get('q') === 'baixa' ? 'baixa' : 'alta', escenari);
+    canviaTemps = await applyRealisme(scene, params0.get('q') === 'baixa' ? 'baixa' : 'alta', escenari);
+    canviaTemps?.(condicions);
   }
   if (params0.has('fps')) startFps();
   const resize = () => { scene.resize(stage.clientWidth, stage.clientHeight); fx.resize(stage.clientWidth, stage.clientHeight); };

@@ -8,7 +8,9 @@ export const instantFoto = 5.3;
 
 const views: Record<string, [number, number, number, number, number, number]> = {
   hero: [0.24, .36, 1.68, -.12, .2, -.22],
-  wide: [-1.4, 1.8, 10, 0, .3, 1],
+  wide: [.15, 1.62, 17.75, 0, 4.3, -3],
+  pista: [0, 1.48, 4, .45, 2.25, -5],
+  xurreria: [-2.4, 1.58, 2.3, -9.5, 1.48, -2],
   eye: [1.15, 1.55, 3.4, 0, .66, 0],
   reverse: [-.5, .45, -1.6, 0, .25, 0],
   motion: [1.35, .43, .9, 0, .19, -.1],
@@ -37,6 +39,8 @@ export function vistes(scene: GameScene, start: string | null) {
   function setCamera(name: string) {
     if (!Object.hasOwn(views, name)) return;
     const [x, y, z, a, b, c] = views[name];
+    scene.camera.fov = name === 'wide' ? 54 : name === 'xurreria' ? 40 : 30;
+    scene.camera.updateProjectionMatrix();
     scene.camera.position.set(x, y, z);
     scene.camera.lookAt(a, b, c);
     moving = name === 'motion';

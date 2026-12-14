@@ -42,10 +42,10 @@ const ESCENARIS: Record<EscenariId, Escenari> = {
     groundDiffuse: 'terra_diffuse_2k.jpg', ground: [12, 24, 3], sun: 3.6, env: 0.75, exposure: 1.05, lines: 'calc', paint: 'anelles', pebbles: 900,
   },
   // Pista de Vilanova i la Geltrú (fotos de referència): sauló clar, cel blau, sol alt i blocs de pisos.
-  // La foto 360° és Wide Street 01 (Poly Haven); l'asfalt queda tapat pel camp i la tanca modelats.
+  // Wide Street només aporta la il·luminació indirecta.
   vilanova: {
     hdr: 'vilanova_entorn_1k.hdr', pano: 'vilanova_entorn_4k.jpg', sunInPhoto: new THREE.Vector3(0.477, 0.796, 0.373), rotY: 0, photoHeight: 1.7,
-    groundDiffuse: 'saulo_clar_diffuse_2k.jpg', ground: [30, 44, 4], sun: 3.4, env: 0.85, exposure: 0.8, lines: 'cordill', paint: 'cap', pebbles: 500,
+    groundDiffuse: 'saulo_clar_diffuse_2k.jpg', ground: [30, 44, 4], sun: 3.4, env: 0.85, exposure: 0.91, lines: 'cordill', paint: 'cap', pebbles: 500,
   },
 };
 
@@ -176,7 +176,7 @@ class CameraPost implements PostFX {
   private aperture = 0.6;
   private time = 0;
 
-  constructor() {
+  constructor(private vilanova: boolean) {
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
     this.rt.depthTexture = new THREE.DepthTexture(4, 4);
     this.mat = new THREE.ShaderMaterial({
@@ -208,7 +208,7 @@ class CameraPost implements PostFX {
           vec2 q = vUv - .5;
           col *= 1. - .35 * pow(length(q * vec2(1., .8)) * 1.35, 2.4);
           col = mix(col, col * vec3(1.04, 1., .93), .5);
-          col += (hash(vUv * res + time) - .5) * .035;
+          col += (hash(vUv * res + time) - .5) * ${vilanova ? '.009' : '.035'};
           gl_FragColor = vec4(col, 1.);
         }`,
       depthTest: false,
@@ -230,7 +230,7 @@ class CameraPost implements PostFX {
     this.time = (this.time + 1) % 1000;
     const u = this.mat.uniforms;
     u.focus.value = focus;
-    u.aperture.value = this.aperture;
+    u.aperture.value = this.aperture * (this.vilanova ? .22 : 1);
     u.time.value = this.time;
     (u.nf.value as THREE.Vector2).set(camera.near, camera.far);
     renderer.setRenderTarget(this.rt);
@@ -241,16 +241,20 @@ class CameraPost implements PostFX {
 }
 
 /** Aplica l'estètica realista a una escena ja creada. Torna quan tot està carregat. */
-export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', escenari: EscenariId = 'vilanova'): Promise<void> {
+export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', escenari: EscenariId = 'vilanova') {
   const { renderer, scene } = gs;
   const E = ESCENARIS[escenari];
   const ROT_Y = E.rotY, PHOTO_HEIGHT = E.photoHeight, SUN_IN_PHOTO = E.sunInPhoto;
   const tl = new THREE.TextureLoader();
   const pmrem = new THREE.PMREMGenerator(renderer);
 
-  const [hdr, pano, tD, tN, tA, wD, wN, wA, fD, fN, fA] = await Promise.all([
+  const vilanova = escenari === 'vilanova';
+  const texturesVilanova = vilanova
+    ? Promise.all(['cel-vilanova.jpg', 'bark.jpg', 'leaves.webp', 'twig.webp'].map((file) => loadTex(tl, file, true)))
+    : null;
+  const [hdr, pano, tD, tN, tA, wD, wN, wA, fD, fN, fA, entorn] = await Promise.all([
     new RGBELoader().loadAsync(BASE + E.hdr),
-    loadTex(tl, E.pano, true),
+    vilanova ? null : loadTex(tl, E.pano, true),
     loadTex(tl, E.groundDiffuse, true, 6),
     loadTex(tl, 'terra_nor_2k.jpg', false, 6),
     loadTex(tl, 'terra_arm_2k.jpg', false, 6),
@@ -260,10 +264,11 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     loadTex(tl, 'ferro_diffuse_512.jpg', true),
     loadTex(tl, 'ferro_nor_512.jpg', false),
     loadTex(tl, 'ferro_arm_512.jpg', false),
+    texturesVilanova,
   ]);
 
   // ---- Llum: la foto il·lumina l'escena; el sol directe fa les ombres ----
-  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMapping = vilanova ? THREE.ACESFilmicToneMapping : THREE.AgXToneMapping;
   renderer.toneMappingExposure = E.exposure;
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = pmrem.fromEquirectangular(hdr).texture;
@@ -281,22 +286,20 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   Object.assign(gs.sun.shadow.camera, { left: -4, right: 4, top: 8, bottom: -8, near: 1, far: 40 });
   gs.sun.shadow.camera.updateProjectionMatrix();
   gs.sun.shadow.bias = -0.0002;
-  gs.sun.shadow.normalBias = 0.02;
+  gs.sun.shadow.normalBias = vilanova ? 0.005 : 0.02;
 
   // ---- Fons: la foto projectada sobre un terra pla ----
-  pano.mapping = THREE.EquirectangularReflectionMapping;
-  const sky = new GroundedSkybox(pano, PHOTO_HEIGHT, 70);
-  sky.position.y = PHOTO_HEIGHT - 0.01;
-  sky.rotation.y = ROT_Y;
-  scene.add(sky);
   scene.background = null;
-  const vilanova = escenari === 'vilanova';
-  scene.fog = vilanova ? new THREE.FogExp2(0xcfe2f2, .002) : null;
-  if (vilanova) {
-    gs.sun.color.set(0xfff1dc);
-    gs.hemi.color.set(0x7fb3ef);
-    gs.hemi.groundColor.set(0xe2d2b8);
-    gs.hemi.intensity = .6;
+  scene.fog = null;
+  if (pano) {
+    pano.mapping = THREE.EquirectangularReflectionMapping;
+    const sky = new GroundedSkybox(pano, PHOTO_HEIGHT, 70);
+    sky.position.y = PHOTO_HEIGHT - 0.01;
+    sky.rotation.y = ROT_Y;
+    scene.add(sky);
+  } else {
+    Object.assign(gs.sun.shadow.camera, {left:-9,right:9,top:11,bottom:-11});
+    gs.sun.shadow.camera.updateProjectionMatrix();
   }
 
   // ---- Terra compactat que es fon amb el terra de la foto ----
@@ -308,7 +311,22 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   const [gw, gl, gz] = E.ground;
   for (const t of [tD, tN, tA]) t.repeat.set(gw / 2, gl / 2);
   gs.ground.geometry.dispose();
-  gs.ground.geometry = new THREE.PlaneGeometry(gw, gl);
+  const superficie = new THREE.PlaneGeometry(gw, gl, vilanova ? 130 : 1, vilanova ? 180 : 1);
+  gs.ground.geometry = superficie;
+  if (vilanova) {
+    // Sauló més trepitjat al centre, marges terrosos i irregulars.
+    const pos = superficie.attributes.position;
+    const colors = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+    for (let i=0; i<pos.count; i++) {
+      const x=pos.getX(i), z=gz-pos.getY(i);
+      const gra=.07*Math.sin(x*5+z*2)*Math.cos(z*4)+.04*Math.sin(z*12+x*9);
+      const vora=THREE.MathUtils.smoothstep(Math.max(Math.abs(x)-5.4, -z-4.2, z-14)+gra*2,0,1.8);
+      const to=.96+gra+.075*Math.cos(x*2.85)-.33*vora;
+      colors.setXYZ(i,to-.24*vora,to,to-.13*vora);
+    }
+    superficie.setAttribute('color',colors);
+    groundMat.vertexColors = true;
+  }
   gs.ground.position.set(0, 0.001, gz);
   gs.ground.material = groundMat;
 
@@ -355,6 +373,13 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   const headPts = pinProfileDetall().filter(([, y]) => y >= 0.37 && y < 0.51).map(([r, y]) => [r + 0.0007, y] as [number, number]);
   const headGeo = lathe([[0, 0.37], ...headPts, [0, 0.5107]], 40);
   const headPaint = paint(0xf2b705);
+  if (vilanova) {
+    headPaint.map = wD;
+    headPaint.normalMap = wN;
+    headPaint.normalScale.set(0.38, 0.38);
+    headPaint.roughnessMap = wA;
+    headPaint.color.setRGB(1.65, 1.08, 0.085);
+  }
   // Anelles pintades al coll, com molts jocs reals: vermella i groga.
   const red = paint(0xb8322a), yellow = paint(0xe0b23a);
   const band = (y0: number, y1: number) => lathe([[0, y0], [0.0212, y0], [0.0212, y1], [0, y1]].map(([r, y]) => [r + (y > 0.4 ? 0 : 0.0006), y]) as [number, number][], 32);
@@ -404,7 +429,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   pebbles.castShadow = pebbles.receiveShadow = true;
   scene.add(pebbles);
 
-  // ---- Ombra de contacte: taca fosca i difusa sota cada bitlla dreta ----
+  // ---- Ombra de contacte: taca difusa sota cada bitlla ----
   const blob = new THREE.MeshBasicMaterial({ map: dustSprite(), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const blobs = Array.from({ length: 6 }, () => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), blob.clone());
@@ -418,8 +443,19 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
       const m = blobs[i];
       m.visible = !!p;
       if (!p) return;
-      // Com més dreta, més concentrada; estirada, l'ombra la fa el sol.
+      // A Vilanova, projectem l’eix de la bitlla a terra per orientar l’ombra.
       const up = 1 - 2 * (p.q.x * p.q.x + p.q.z * p.q.z);
+      if (vilanova) {
+        const { x, y, z, w } = p.q;
+        const dx = 2 * (x * y - z * w),
+          dz = 2 * (y * z + x * w);
+        const length = Math.hypot(dx, dz);
+        m.position.set(p.x + dx * 0.23, 0.004, p.z + dz * 0.23);
+        m.rotation.set(-Math.PI / 2, 0, -Math.atan2(dz, dx), 'YXZ');
+        m.scale.set(1 + length * 3.1, 1, 1);
+        m.material.opacity = 0.8 * Math.max(0, 1 - Math.max(0, p.y + 0.23 * up - 0.045) * length * 7);
+        return;
+      }
       m.position.set(p.x, 0.004, p.z);
       (m.material as THREE.MeshBasicMaterial).opacity = 0.55 * Math.max(0, up) * Math.max(0, 1 - p.y * 8);
     });
@@ -461,15 +497,37 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   });
 
   // ---- Entorn modelat de l'escenari ----
-  if (escenari === 'vilanova') {
+  let actualitza;
+  if (entorn) {
+    const [panorama, bark, leaves, twig] = entorn;
+    const { arbres } = await import('./arbres');
+    let llavor = 431;
+    arbres(
+      scene,
+      () => (llavor = (llavor * 16807) % 2147483647) / 2147483647,
+      { bark, leaves, twig },
+      quality === 'baixa',
+    );
+    const { atmosfera } = await import('./cel-vilanova');
     const { buildVilanova } = await import('./escenari-vilanova');
-    buildVilanova(scene, { pinGeo: gs.pinGeo, pinMat: pinMats[2], ringMat: gs.ringMat, paint, lathe, headGeo, quality });
+    const focus = buildVilanova(scene, {
+      fusta: wD,
+      pinGeo: gs.pinGeo,
+      pinMat: pinMats[2],
+      ringMat: gs.ringMat,
+      paint,
+      lathe,
+      headGeo,
+      quality,
+    });
+    actualitza = atmosfera(gs, groundMat, focus, quality === 'baixa', panorama);
   }
 
   // ---- Postprocessat de càmera ----
   if (quality === 'alta') {
-    gs.post = new CameraPost();
+    gs.post = new CameraPost(vilanova);
     const size = renderer.getSize(new THREE.Vector2());
     gs.post.resize(size.x, size.y, renderer.getPixelRatio());
   }
+  return actualitza;
 }

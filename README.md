@@ -6,6 +6,17 @@ Bitlles catalanes en 3D per al mòbil. Tomba'n cinc i deixa'n una dreta: val 10 
 
 **Estat:** prototip jugable amb estètica realista. La mecànica, el tutorial, les regles, la plantada del dia i la instal·lació com a app funcionen.
 
+## Hora i temps a Vilanova
+
+Al menú, obre **Hora i temps**. Tria una vista de la pista, la pèrgola, la xurreria o el passeig. Canvia l’hora i el cel per veure’n el resultat. **Aplica** desa les dues preferències en aquest navegador. **Cancel·la** recupera les anteriors. La vista només serveix per explorar l’entorn. Durant la partida torna la càmera de tir.
+
+Les condicions són simulades i visuals. El vent de la campanya i de la plantada diària segueix les regles de cada mode. Pots compartir una combinació afegint `?hora=nit&temps=pluja` a l’adreça del joc. Els paràmetres de l’adreça tenen prioritat quan es carrega la pàgina.
+
+| Paràmetre | Valors |
+|---|---|
+| `hora` | `mati`, `migdia`, `tarda`, `vespre`, `nit` |
+| `temps` | `sol`, `nuvol`, `pluja`, `boira` |
+
 ## Campanya de Vilanova
 
 Tria **Campanya de Vilanova** al menú. Cada jornada jugues tres tirades. Accepta un encàrrec per guanyar un extra o refusa’l per reduir el temor a la Federació. La confiança modifica el premi i el temor pot apujar l’objectiu. Des de la tercera jornada, un encàrrec fallit pot arribar a un altre veí. La crònica identifica qui ho explica i mostra els darrers dotze balanços.

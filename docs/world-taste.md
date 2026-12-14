@@ -33,26 +33,31 @@ Mode independent, no alterar tutorial, partida ràpida ni plantada diària.
 
 ![Cinc tombades i una dreta](vilanova/hero.png)
 
-La pista conserva els cordills, el cap groc i la direcció del sol de l’HDR de Vilanova. Les [fotos de referència](referencies/README.md) mostren altres camps catalans. Serveixen per comparar fusta, contacte, llum i proporcions. Els [recursos del joc](../public/realisme/LLICENCIES.md) es carreguen com abans. L’herba, la grava i els aplaudiments es generen al joc.
+Les quatre fotos de Vilanova facilitades pel jugador han guiat la reconstrucció. La vista frontal mostra la xarxa destensada, els pals grocs, el rètol, les plaques 5–9 i la piràmide de cordes. Les vistes laterals situen la xurreria a l’esquerra i el passeig a la dreta. La panoràmica general situa la pèrgola, els fanals i la tanca perimetral. Les mides i distàncies del decorat són aproximacions visuals. Les fotos aportades no es distribueixen.
 
-Amb el joc en marxa, obre `/?cam=hero&q=baixa`. Les altres vistes són `wide`, `eye`, `reverse` i `motion`. Amb `?hud=0` s’obre directament la vista principal sense interfície. El mode de captura crea un camp Rapier independent de 9,5 m. No escriu cap resultat. A `motion`, `window.__worldTaste.setTimeScale(0.25)` alenteix la reproducció i `setTimeScale(1)` recupera el ritme. El pas físic es manté a 1/120 s.
+Un shader adapta el panorama fotogràfic del cel a l’hora i al temps i l’HDR només aporta llum indirecta. La direcció del sol varia amb la franja horària. La pluja substitueix la pols per gotes animades i redueix la rugositat del sauló. Els fanals s’encenen al capvespre. Les hores són escèniques i no reprodueixen la posició astronòmica exacta del sol.
+
+ Les [fotos de referència](referencies/README.md) mostren altres camps catalans. Serveixen per comparar fusta, contacte, llum i proporcions. Els [recursos del joc](../public/realisme/LLICENCIES.md) es carreguen com abans. L’herba, la grava i els aplaudiments es generen al joc.
+
+Amb el joc en marxa, obre `/?cam=hero&q=baixa`. Les altres vistes són `wide`, `pista`, `xurreria`, `eye`, `reverse` i `motion`. Amb `?hud=0` s’obre directament la vista principal sense interfície. El mode de captura crea un camp Rapier independent de 9,5 m. No escriu cap resultat. A `motion`, `window.__worldTaste.setTimeScale(0.25)` alenteix la reproducció i `setTimeScale(1)` recupera el ritme. El pas físic es manté a 1/120 s.
 
 Per repetir la comprovació amb [world-taste](https://github.com/StarKnightt/world-taste) al directori germà, Playwright i Chromium disponibles, executa `npm run build` i `npm run preview -- --port 4173`. En una altra terminal executa
 
 ```sh
 node scripts/referencies.mjs
 node ../world-taste/skills/world-taste/scripts/world-check.mjs --url 'http://localhost:4173/?q=baixa' --refs refs --out .world-check --wait 45000
+node scripts/temps.cjs
 node scripts/campanya.cjs
 npm run e2e
 ```
 
 El primer control mostrava les bitlles encara dretes a 1,65 s. La presa definitiva usa 5,3 s. La càmera lenta arrenca just abans de l’impacte. A la primera comparació el sauló era massa clar i la fusta massa brillant. S’han reduït exposició i vernís, agrupat la grava i afegit llum de rebot. Després s’ha desplaçat la càmera per separar la bitlla del rètol i mostrar la tanca a la vista a peu dret.
 
-La pista és més oberta que la de Llofriu i té menys ombres d’arbres. S’ha conservat la llum de la panoràmica per mantenir la coherència amb el fons i la lectura de la plantada. Falta mesurar el rendiment en un telèfon amb GPU i enregistrar el vídeo a 1080p i 60 fps. La reacció del públic és sonora. La gira queda per a les altres pistes.
+La pista és més oberta que la de Llofriu i té menys ombres d’arbres. Els troncs i les branques tenen volum. Les fulles i els branquillons es distribueixen en grups de plans amb transparència. En la segona passada s’ha ajustat la llum de les capçades per evitar que quedin negres a contrallum. Les siluetes del passeig i les bardisses són més regulars que a les fotos. Falta mesurar el rendiment en un telèfon amb GPU i enregistrar el vídeo amb OBS a 1920 × 1080 i 60 fps des de `/?cam=motion&hud=0&q=alta`. La reacció del públic és sonora. La gira queda per a les altres pistes.
 
 [Informe del control](vilanova/report.md) · [Comparativa i seqüència a 0,25×](vilanova/contact-sheet.png) · [Autors, originals i llicències de les fotografies reproduïdes a escala reduïda](referencies/README.md)
 
-El control amb Chromium i SwiftShader a 640 × 360 en qualitat baixa ha completat les cinc vistes sense errors obligatoris. El contrast de `eye` ha passat de 0,071 a 0,135. El de `motion` és 0,141. Tots dos queden per sota del 0,207 de les referències. Les captures i les fotografies queden fora de la compilació.
+El control amb Chromium i SwiftShader a 640 × 360 en qualitat baixa ha completat set vistes sense errors obligatoris. Les set preses tenen més saturació que les deu fotos de comparació. Les vistes `pista` i `xurreria` són més fosques. Les fotos mostren camps i condicions de llum diferents. Les captures i les fotografies queden fora de la compilació.
 
 | Tirada del joc | Referència de Michael Holloway, CC BY-SA 4.0 |
 | --- | --- |
