@@ -10,6 +10,7 @@ export function initPhysics(): Promise<void> {
 }
 
 export const STEP = 1 / 120;
+const MAX_THROW_SECONDS = 12;
 const RELEASE_HEIGHT = 0.7;
 
 /** Gest del jugador, normalitzat. */
@@ -107,6 +108,7 @@ export class Field {
   wind = 0;
   time = 0;
   private throwTime = 0;
+  private quietSteps = 0;
 
   constructor(public distance: number) {
     this.world = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 });
@@ -119,6 +121,7 @@ export class Field {
   plant(present: boolean[] = [true, true, true, true, true, true]) {
     for (const p of this.pins) if (p) this.world.removeRigidBody(p);
     for (const c of this.clubs) this.world.removeRigidBody(c.body);
+    this.quietSteps = 0;
     this.pins.length = 0;
     this.clubs.length = 0;
     PIN_LAYOUT.forEach(([x, z], i) => {
@@ -153,6 +156,7 @@ export class Field {
     body.setAngvel(l.angular, true);
     this.clubs.push({ body, spec, curve: l.curveAccel, airborne: true });
     this.throwTime = this.time;
+    this.quietSteps = 0;
     return body;
   }
 
@@ -166,6 +170,13 @@ export class Field {
     }
     this.world.step();
     this.time += STEP;
+    // Un instant de velocitat zero pot ser només el canvi de sentit d’una oscil·lació.
+    this.quietSteps = this.quiet() ? this.quietSteps + 1 : 0;
+    if (this.clubs.length && this.time - this.throwTime >= MAX_THROW_SECONDS) {
+      // Límit de seguretat per a contactes que no paren de vibrar.
+      for (const pin of this.pins) pin?.sleep();
+      for (const c of this.clubs) c.body.sleep();
+    }
   }
 
   pinStates(): (BodyState | null)[] {
@@ -194,18 +205,24 @@ export class Field {
     return this.pins.map((b) => (b ? tiltFromVertical(b.rotation()) : 90));
   }
 
-  /** Tot quiet, o massa temps des del llançament. */
   settled(): boolean {
     const since = this.time - this.throwTime;
-    if (since > 6) return true;
-    if (since < 0.6) return false;
+    return since >= MAX_THROW_SECONDS || (since >= 0.6 && this.quietSteps * STEP >= 0.4);
+  }
+
+  private quiet(): boolean {
     const quiet = (b: RAPIER.RigidBody) => {
       if (b.isSleeping()) return true;
       const v = b.linvel();
       const w = b.angvel();
       return Math.hypot(v.x, v.y, v.z) < 0.04 && Math.hypot(w.x, w.y, w.z) < 0.15;
     };
-    return this.pins.every((b) => !b || quiet(b)) && this.clubs.every((c) => quiet(c.body) || c.body.translation().y < -1);
+    return this.pins.every((b) => {
+      if (!b || b.isSleeping() || b.translation().y < -1) return true;
+      // Si està inclinada i encara pot decidir la puntuació, esperem el repòs de Rapier.
+      const tilt = tiltFromVertical(b.rotation());
+      return (tilt < 5 || tilt > 75) && quiet(b);
+    }) && this.clubs.every((c) => quiet(c.body) || c.body.translation().y < -1);
   }
 
   free() {
@@ -225,8 +242,7 @@ export function simulateThrows(
   const after: boolean[][] = [];
   for (const t of throws) {
     f.throwClub(t.input, t.spec);
-    let n = 0;
-    do { f.step(); n++; } while (!f.settled() && n < 120 * 8);
+    while (!f.settled()) f.step();
     after.push(f.down());
   }
   f.free();

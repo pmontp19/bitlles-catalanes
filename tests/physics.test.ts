@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Field, initPhysics, launchFromInput, simulateThrows } from '../src/game/physics';
-import { BITLLOTS } from '../src/game/rules';
+import { BITLLOTS, scoreTirada, tiradaOver } from '../src/game/rules';
 import { THROW_DISTANCE } from '../src/game/constants';
 
 beforeAll(async () => { await initPhysics(); });
@@ -32,6 +32,44 @@ describe('física', () => {
   it('un llançament molt curt no arriba', () => {
     const [down] = simulateThrows(D, [{ input: { aim: 0, power: 0, spin: 0 }, spec: BITLLOTS.cinta }]);
     expect(down.filter(Boolean).length).toBe(0);
+  });
+
+  it('exigeix repòs continu i reinicia el comptador amb cada bitllot', () => {
+    const f = new Field(D);
+    try {
+      f.plant();
+      for (const spec of [BITLLOTS.alzina, BITLLOTS.boix]) {
+        const club = f.throwClub({ aim: 0, power: 0, spin: 0 }, spec);
+        f.time += 1;
+        club.sleep();
+        for (let i = 0; i < 47; i++) f.step();
+        expect(f.settled()).toBe(false);
+        f.step();
+        expect(f.settled()).toBe(true);
+      }
+    } finally { f.free(); }
+  });
+
+  it('espera la cinquena bitlla encara que tentinegi passats sis segons', () => {
+    const f = new Field(D);
+    try {
+      f.plant([true, false, false, false, false, true]);
+      const curt = { aim: 0, power: 0, spin: 0 };
+      f.throwClub(curt, BITLLOTS.alzina).sleep();
+      f.throwClub(curt, BITLLOTS.boix).sleep();
+      f.time = 6.01;
+      // Una pausa al punt de retorn, amb la base inclinada i el centre de massa fora.
+      const pin = f.pins[0]!;
+      const angle = Math.PI / 6;
+      pin.setTranslation({ x: -0.165, y: 0.045 * Math.sin(angle), z: 0 }, true);
+      pin.setRotation({ x: 0, y: 0, z: Math.sin(angle / 2), w: Math.cos(angle / 2) }, true);
+      expect(f.down().filter(Boolean)).toHaveLength(4);
+      expect(f.settled()).toBe(false);
+      while (!f.settled() && f.time < 11) f.step();
+      expect(f.settled()).toBe(true);
+      expect(tiradaOver(f.down(), f.clubs.length)).toBe(true);
+      expect(scoreTirada(f.down(), null, f.clubs.length, 1)).toMatchObject({ label: 'bitlla', saved: 1 });
+    } finally { f.free(); }
   });
 
   it('és determinista', () => {

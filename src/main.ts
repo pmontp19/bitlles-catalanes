@@ -745,6 +745,7 @@ swipe.onRelease = (input) => {
   S.used.push(S.selected);
   S.inputs.push(input);
   S.phase = 'flight';
+  S.acc = 0;
   S.slowBudget = 1.6;
   S.clubWasAir = true;
   swipe.enabled = false;
@@ -791,9 +792,14 @@ function frame(now: number) {
     const target = wobble >= 0 ? 0.2 : 1;
     S.timeScale += (target - S.timeScale) * Math.min(1, dt * 10);
     if (wobble >= 0) S.slowBudget -= dt;
-    S.acc += dt * S.timeScale;
+    // El recompte queda fix mentre apuntem o mostrem el resultat.
+    if (S.phase === 'flight') S.acc += dt * S.timeScale;
     let n = 0;
-    while (S.acc >= STEP && n < 10) { field.step(); S.acc -= STEP; n++; }
+    while (S.phase === 'flight' && S.acc >= STEP && n < 10 && !field.settled()) {
+      field.step();
+      S.acc -= STEP;
+      n++;
+    }
 
     // Cops: so i vibració quan una bitlla es posa en moviment de cop.
     const ps = field.pinStates();
