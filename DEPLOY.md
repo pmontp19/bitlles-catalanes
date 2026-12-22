@@ -15,7 +15,7 @@ Un sol Worker, `bitlla` (`wrangler.jsonc`):
 
 ## Requisits
 
-- Node 20 o superior i `npm ci`.
+- Node 22.13 o superior (les proves de l'API fan servir el SQLite de Node) i `npm ci`.
 - Un compte de Cloudflare. De forma no interactiva: variables `CLOUDFLARE_API_TOKEN` i `CLOUDFLARE_ACCOUNT_ID`.
   El token necessita els permisos **Workers Scripts: Edit**, **D1: Edit** i **Account Settings: Read**.
   De forma interactiva: `npx wrangler login`.
