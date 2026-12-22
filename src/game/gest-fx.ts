@@ -1,6 +1,6 @@
 // Capa 2D sobre l'escena amb el feedback del gest (com Flick Kick, Bowling King o Golf Clash):
 // - el traç del dit, del color de la zona on caurà el bitllot (blau curt, verd bé, vermell llarg);
-// - un indicador de força al costat del dit, amb la franja que fa caure el bitllot just davant de les bitlles;
+// - un indicador de força al costat del dit, amb la franja que arriba a tombar bitlles;
 // - una fletxa d'efecte quan el gest fa corba.
 // Després de llançar, el traç s'esvaeix.
 import type { Pt } from './input';
