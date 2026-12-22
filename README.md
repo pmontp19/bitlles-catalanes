@@ -129,7 +129,7 @@ npm install
 npm run dev        # http://localhost:5173, també accessible des del mòbil a la mateixa xarxa
 npm test           # regles, gest, física sense navegador i Worker
 npm run typecheck
-npm run sim        # dificultat per Monte Carlo (N=40 CAT=masculina npm run sim)
+npm run sim        # dificultat per Monte Carlo amb un jugador que apunta (uns 10 min; opcions a scripts/tune.ts)
 npx playwright install chromium  # només el primer cop si no fas servir Chrome local
 npm run e2e        # amb `npx vite preview --port 4173` engegat: tutorial + partida en un mòbil simulat
 ```

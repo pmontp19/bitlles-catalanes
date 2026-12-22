@@ -1,5 +1,6 @@
 // Model de la campanya per comparar estratègies, sense física: les tirades es sortegen amb les
-// freqüències que dona `npm run sim` per a un jugador mitjà (N=200, els quatre bitllots junts).
+// freqüències que donava l'antic `npm run sim`, d'un jugador que no apuntava (N=200, els quatre
+// bitllots junts). No s'han recalibrat amb el jugador que apunta de `scripts/jugador.ts`.
 import { balanc, compra, nova, novaTemporada, potPistaGran, previsio, PREU_PISTA, TEMOR_ALT, TEMPORADA, type Campanya, type Tancament } from '../src/game/campanya';
 import { ALL_BITLLOTS, mulberry32, newPartida, partidaScore, pushResult, scoreTirada, type BitllotKind } from '../src/game/rules';
 
