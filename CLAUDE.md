@@ -17,6 +17,7 @@ Joc mòbil 3D de bitlles catalanes. La mecànica és la prioritat. Estètica ún
 src/game/constants.ts  Mides i regles del reglament FCBB. Font de veritat.
 src/game/rules.ts      Regles pures: puntuació, tirada, partida, pubilla, bitllots, llavor diària. Sense física ni DOM.
 src/game/physics.ts    Rapier. Sense three.js ni DOM: es testeja a Node. `launchFromInput` mapeja gest → velocitats; `prediuTrajectoria`/`bitllesEnCami`/`zonaDeCaiguda` alimenten la guia.
+src/game/campanya.ts   Campanya de Vilanova: regles pures (temporada, encàrrecs, deute, camp federat) i desat versionat. `npm run sim:campanya` després de tocar l'economia.
 src/game/input.ts      Gest (pantalla) → ThrowInput {aim, power, spin}. Funció pura `gestureToInput`.
 src/game/gest-fx.ts    Feedback del gest en una capa 2D: traç del dit pel color de la zona (curt/bé/llarg), indicador de força amb la franja bona, fletxa d'efecte.
 src/game/scene.ts      Render three.js de base (materials simples). Només llegeix estats; mai decideix regles. Exposa ganxos que el realisme omple.

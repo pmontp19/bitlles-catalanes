@@ -1,27 +1,43 @@
 import { expect, test } from 'vitest';
-import { balanc, compra, nova, previsio, recupera } from '../src/game/campanya';
+import {
+  APOSTA, balanc, compra, DEUTE_MAXIM, ENCARRECS_PISTA, INTERES, nova, novaTemporada, potPistaGran, PREU_PISTA, previsio,
+  recupera, TEMPORADA, veredicte,
+} from '../src/game/campanya';
+import { THROW_DISTANCE } from '../src/game/constants';
+import { ESTRATEGIES, simula } from '../scripts/estrategies';
 
 test('la mateixa jornada reprodueix el repte, el vent i el balanç després de desar', () => {
   const c = { ...nova(), jornada: 7 };
   const copia = recupera(JSON.stringify(c));
   expect(previsio(copia)).toEqual(previsio(c));
   expect(previsio(c).estacio).toBe('Hivern');
-  expect(balanc(copia, true, 12, ['boix'])).toEqual(balanc(c, true, 12, ['boix']));
+  expect(balanc(copia, true, 18, ['boix'])).toEqual(balanc(c, true, 18, ['boix']));
   expect(c.estat.boix).toBe(100);
 });
 
-test('migració v1, límits i desat malmès', () => {
-  const c = nova();
-  c.veins[0].confianca = 98;
-  const antic = recupera(JSON.stringify({ ...c, versio: 1, estat: undefined }));
-  expect(antic).toEqual(c);
-  expect(recupera('{')).toEqual(nova());
-  expect(balanc(c, true, 16, []).veins[0]).toEqual({ confianca: 100, temor: 0 });
-  for (let i = 0, s = c; i < 80; i++) {
-    s = balanc(s, true, 0, ['boix']);
-    expect(s.veins.every(v => v.temor <= 100 && v.confianca >= 0)).toBe(true);
-    expect(s.cronica.length).toBeLessThanOrEqual(12);
-  }
+test('migració de v1 i v2 sense perdre progrés', () => {
+  const v2 = {
+    versio: 2, jornada: 41, caixa: 336, reserva: 1, estoc: 1,
+    veins: [{ confianca: 80, temor: 12 }, { confianca: 40, temor: 0 }, { confianca: 55, temor: 33 }],
+    estat: { alzina: 12, boix: 100, cinta: 60, torcat: 84 },
+    cronica: ['J39 · Pau · Encàrrec complert (14/12).', 'J40 · Mercè · Encàrrec refusat (3/12).'],
+  };
+  const c = recupera(JSON.stringify(v2));
+  expect(c).toMatchObject({ ...v2, versio: 3, pista: false, complerts: 1, tancament: null });
+  const v1 = recupera(JSON.stringify({ ...v2, versio: 1 }));
+  expect(v1).toMatchObject({ jornada: 41, caixa: 336, veins: v2.veins, cronica: v2.cronica, estoc: 0 });
+  expect(recupera(JSON.stringify({ ...v2, caixa: -180 })).caixa).toBe(-DEUTE_MAXIM);
+});
+
+test('un desat malmès no trenca el joc ni llença el que és llegible', () => {
+  for (const raw of [null, '{', 'null', '3', '"a"', '{"versio":9}']) expect(recupera(raw)).toEqual(nova());
+  const c = recupera(JSON.stringify({
+    ...nova(), jornada: 5, caixa: 20, veins: [null, {}, { confianca: 500, temor: 'x' }],
+    pista: 'sí', complerts: -3, resum: 'res', tancament: { temporada: 'x' }, cronica: 7, estat: null,
+  }));
+  expect(c).toMatchObject({ jornada: 5, caixa: 20, pista: false, complerts: 0, tancament: null, cronica: [] });
+  expect(c.resum).toEqual(nova().resum);
+  expect(c.veins[2]).toEqual({ confianca: 100, temor: 0 });
 });
 
 test('estocar a la tardor cobreix només la jornada següent', () => {
@@ -39,31 +55,92 @@ test('estocar a la tardor cobreix només la jornada següent', () => {
 test('desgast i reparació només afecten diners i estat', () => {
   const c = nova();
   c.estat.boix = 6;
-  const d = balanc(c, true, 12, ['boix']);
-  expect(d.caixa).toBe(12 + 4 + 3 + 4 - 5);
+  const d = balanc(c, true, 18, ['boix']);
+  // 2 fixes + 4 pels punts + 8 de premi, sense prima de material; menjar 3 i llenya 2.
+  expect(d.caixa).toBe(12 + 2 + 4 + 8 - 5);
   expect(d.estat.boix).toBe(0);
   expect(compra(d, 'boix').estat.boix).toBe(100);
   expect(compra(d, 'boix').caixa).toBe(d.caixa - 3);
   expect(compra({ ...d, caixa: 2 }, 'boix').estat.boix).toBe(0);
+  expect(previsio(c)).toMatchObject({ distancia: previsio(d).distancia });
 });
 
-test('el rumor identifica qui ho explica i qui reacciona', () => {
+test('fallar un encàrrec costa l’aposta, puja el temor i s’escampa', () => {
   const c = { ...nova(), jornada: 3 };
   const d = balanc(c, true, 8, []);
+  const refusat = balanc(c, false, 8, []);
+  expect(d.caixa).toBe(refusat.caixa - APOSTA);
+  expect(d.veins[2].temor).toBe(20);
   expect(d.veins[0].temor).toBe(4);
+  expect(d.cronica[0]).toContain('aposta perduda ' + APOSTA);
   expect(d.cronica[0]).toContain('Núria explica la derrota a Mercè');
-  expect(balanc(c, false, 8, []).veins[0].temor).toBe(0);
+  expect(refusat.veins[0].temor).toBe(0);
 });
 
 test('la confiança i el temor canvien les condicions del proper encàrrec', () => {
   const c = nova();
-  c.veins[0] = { confianca: 61, temor: 31 };
-  expect(previsio(c)).toMatchObject({ objectiu: 18, premi: 6 });
-  const d = balanc(c, true, 17, []);
-  expect(d.veins[0]).toEqual({ confianca: 51, temor: 46 });
-  expect(d.caixa).toBe(16);
-  const e = balanc(d, false, 0, []);
-  expect(e.veins[0]).toEqual({ confianca: 50, temor: 45 });
-  expect(e.veins[1]).toEqual({ confianca: 46, temor: 0 });
-  expect(recupera(JSON.stringify(e))).toEqual(e);
+  expect(previsio(c)).toMatchObject({ objectiu: 18, premi: 8 });
+  c.veins[0] = { confianca: 61, temor: 16 };
+  expect(previsio(c)).toMatchObject({ objectiu: 26, premi: 10 });
+  const d = balanc(c, true, 25, []);
+  expect(d.veins[0]).toEqual({ confianca: 51, temor: 36 });
+  expect(recupera(JSON.stringify(d))).toEqual(d);
+});
+
+test('el deute cobra interès, bloqueja compres i camp federat, té un màxim i es pot saldar', () => {
+  const c = { ...nova(), jornada: 7, caixa: 0, pista: true };
+  const d = balanc(c, false, 0, []);
+  expect(d.caixa).toBeLessThan(0);
+  expect(d.cronica[0]).toContain('Entres en deute');
+  expect(previsio(d).interes).toBe(INTERES);
+  expect(potPistaGran(d)).toBe(false);
+  expect(previsio(d, true).distancia).toBe(THROW_DISTANCE.infantil);
+  expect(compra(d, 'boix')).toBe(d);
+  let s = d;
+  for (let i = 0; i < 40; i++) s = balanc(s, false, 0, []);
+  expect(s.caixa).toBe(-DEUTE_MAXIM);
+  // Des del fons, uns quants encàrrecs complerts en treuen.
+  for (let i = 0; i < 6 && s.caixa < 0; i++) s = balanc(s, true, 30, []);
+  expect(s.caixa).toBeGreaterThanOrEqual(0);
+  expect(s.cronica.join()).toContain('Deute saldat');
+});
+
+test('el camp federat s’ha de guanyar i pagar, i es juga a 11,5 m amb més premi', () => {
+  const c = { ...nova(), caixa: PREU_PISTA + 1 };
+  expect(compra(c, 'pista')).toBe(c);
+  const d = compra({ ...c, complerts: ENCARRECS_PISTA }, 'pista');
+  expect(d.pista).toBe(true);
+  expect(d.caixa).toBe(1);
+  expect(compra(d, 'pista')).toBe(d);
+  expect(previsio(d).distancia).toBe(THROW_DISTANCE.infantil);
+  expect(previsio(d, true)).toMatchObject({ distancia: THROW_DISTANCE.masculina, objectiu: 15, premi: 14 });
+  expect(balanc(d, true, 15, [], true).cronica.at(-1)).toContain('camp federat · Encàrrec complert');
+  expect(previsio(c, true).distancia).toBe(THROW_DISTANCE.infantil);
+});
+
+test('la temporada tanca amb un balanç que es desa i permet continuar', () => {
+  let c = nova();
+  for (let i = 0; i < TEMPORADA; i++) {
+    expect(c.tancament).toBeNull();
+    c = balanc(c, i < 2, 30, []);
+  }
+  expect(c.tancament).toMatchObject({ temporada: 1, jornades: TEMPORADA, encarrecs: 2, fets: 2, caixa: c.caixa, pista: false });
+  expect(c.tancament!.ingressos - c.tancament!.despeses).toBe(c.caixa - 12);
+  expect(recupera(JSON.stringify(c))).toEqual(c);
+  expect(veredicte(c.tancament!).titol).toBe('Temporada salvada');
+  expect(veredicte({ ...c.tancament!, pista: true }).titol).toBe('Temporada rodona');
+  expect(veredicte({ ...c.tancament!, caixa: -1 }).titol).toBe('En números vermells');
+  const s = novaTemporada(c);
+  expect(s).toMatchObject({ jornada: TEMPORADA + 1, caixa: c.caixa, complerts: 2, tancament: null, resum: nova().resum });
+});
+
+test('cap estratègia trivial guanya sense decidir', () => {
+  const r = Object.fromEntries(Object.entries(ESTRATEGIES).map(([nom, e]) => [nom, simula(e, 600, 3)]));
+  const criteri = r['amb criteri'];
+  expect(r['refusa sempre'].rodones).toBe(0);
+  for (const nom of ['accepta sempre', 'accepta sempre, camp federat quan pot']) {
+    expect(r[nom].rodones).toBeLessThan(0.5);
+    expect(criteri.rodones).toBeGreaterThan(r[nom].rodones + 0.25);
+    expect(r[nom].deute).toBeGreaterThan(criteri.deute + 0.2);
+  }
 });

@@ -1,5 +1,8 @@
 import { ambient, cels, hores, type Ambient } from './game/temps';
-import { balanc, compra, previsio, recupera, veins, type Campanya } from './game/campanya';
+import {
+  APOSTA, balanc, compra, diaDe, ENCARRECS_PISTA, INTERES, JORNAL, novaTemporada, potPistaGran, PREU_PISTA, previsio,
+  recupera, TEMOR_ALT, TEMPORADA, temporadaDe, veins, veredicte, type Campanya,
+} from './game/campanya';
 import './style.css';
 import { bitllesEnCami, Field, initPhysics, launchFromInput, prediuTrajectoria, STEP, zonaDeCaiguda, type ThrowInput } from './game/physics';
 import { GestFx } from './game/gest-fx';
@@ -189,7 +192,7 @@ function menu() {
     { label: 'Plantada del dia', sub: avui ? `Avui: ${partidaScore(avui.partida)} punts · nova d'aquí a ${fins(minutsFinsDema())}` : 'Un intent al dia, igual per a tothom', onClick: () => void startDaily() },
   ];
   if (new URLSearchParams(location.search).get('escenari') !== 'parc') {
-    items.push({ label: 'Campanya de Vilanova', sub: 'Jornada ' + camp.jornada + ' · 3 tirades', onClick: jornada });
+    items.push({ label: 'Campanya de Vilanova', sub: 'Temporada ' + temporadaDe(camp.jornada) + ' · jornada ' + diaDe(camp.jornada) + '/' + TEMPORADA, onClick: jornada });
   }
   if (canviaTemps) items.push({label:'Hora i temps',sub:hores[condicions.hora]+' · '+cels[condicions.temps],onClick:triaTemps});
   for (const b of items) actions.appendChild(button(b));
@@ -364,6 +367,8 @@ function tutorialDone() {
 const clauCampanya = 'campanya-vilanova';
 let camp = recupera(store.get(clauCampanya));
 let acceptat = false;
+/** Aquesta jornada es juga al camp federat (11,5 m). */
+let campGran = false;
 let usos: BitllotKind[] = [];
 
 function desa(c: Campanya) {
@@ -379,14 +384,21 @@ function cronica() {
     return p.outerHTML;
   });
   card('<h2>Crònica de Vilanova</h2>' + entrades.join(''), [
-    { label: 'Jornada següent', primary: true, onClick: jornada },
+    { label: camp.tancament ? 'Balanç de la temporada' : 'Jornada següent', primary: true, onClick: jornada },
     { label: 'Menú', flat: true, onClick: menu },
   ], 'acta');
 }
 
+const metres = (d: number) => String(d).replace('.', ',') + ' m';
+const distanciaFederada = metres(THROW_DISTANCE.masculina);
+
 function taller() {
   const { llenya } = previsio(camp);
   const items: Btn[] = [];
+  if (!camp.pista && camp.caixa >= PREU_PISTA && camp.complerts >= ENCARRECS_PISTA) items.push({
+    label: 'Camp federat · ' + PREU_PISTA + ' ptes', sub: 'Per sempre: premi més alt des de ' + distanciaFederada, primary: true,
+    onClick: () => { desa(compra(camp, 'pista')); taller(); },
+  });
   if (!camp.estoc && camp.caixa >= llenya) items.push({
     label: 'Estoca llenya · ' + llenya + ' ptes',
     sub: 'Cobreix la jornada següent', onClick: () => { desa(compra(camp, 'llenya')); taller(); },
@@ -397,29 +409,65 @@ function taller() {
       onClick: () => { desa(compra(camp, k)); taller(); },
     });
   }
+  const pista = camp.pista
+    ? 'El camp federat (' + distanciaFederada + ') és teu.'
+    : `Camp federat (${distanciaFederada}): ${PREU_PISTA} ptes i ${ENCARRECS_PISTA} encàrrecs complerts (en tens ${Math.min(camp.complerts, ENCARRECS_PISTA)}).`;
   card(`<h2>Taller · ${camp.caixa} ptes</h2>${camp.estoc ? "<p>Llenya reservada per a la jornada següent.</p>" : ""}
+    ${camp.caixa < 0 ? '<p>Amb deute no pots comprar ni jugar al camp federat.</p>' : ''}
+    <p class="small">${pista}</p>
     <p>${ALL_BITLLOTS.map(k => BITLLOTS[k].name + ' ' + camp.estat[k] + '%').join(' · ')}</p>
     <p class="small">Cada llançament resta 8 punts de conservació. Si fas servir un bitllot que comença la jornada per sota del 30%, perds la prima d’1 pta. El tir es manté igual.</p>`,
     [...items, { label: 'Torna', onClick: jornada }]);
 }
 
+function balancTemporada() {
+  const t = camp.tancament!;
+  const { titol, text } = veredicte(t);
+  card(`<div class="step">Balanç de la temporada ${t.temporada}</div><h2>${titol}</h2>
+    <p>${text}</p>
+    <p>Encàrrecs complerts: ${t.fets} de ${t.encarrecs} acceptats, en ${t.jornades} jornades.<br>
+    Ingressos ${t.ingressos} · Despeses ${t.despeses}<br>
+    <b>Caixa ${t.caixa} ptes</b> · Camp federat: ${t.pista ? 'sí' : 'no'}</p>
+    <p class="small">Pots continuar: conserves la caixa, el camp, els bitllots i els veïns.</p>`, [
+    { label: 'Comença la temporada ' + (t.temporada + 1), primary: true, onClick: () => { desa(novaTemporada(camp)); jornada(); } },
+    { label: 'Crònica', onClick: cronica },
+    { label: 'Menú', flat: true, onClick: menu },
+  ], 'acta');
+}
+
 function jornada() {
-  const { i, estacio, objectiu, premi, menjar, llenya, pla } = previsio(camp);
+  if (camp.tancament) return balancTemporada();
+  if (!potPistaGran(camp)) campGran = false;
+  const { i, estacio, federat, distancia, objectiu, premi, menjar, llenya, interes, pla } = previsio(camp, campGran);
   const v = camp.veins[i];
   const juga = (si: boolean) => {
     acceptat = si;
     usos = [];
     startPartida('campanya', pla);
   };
-  card(`<div class="step">Vilanova · ${estacio} · J${camp.jornada}</div>
+  const dia = diaDe(camp.jornada);
+  const deute = camp.caixa < 0
+    ? `<p><b>Tens deute:</b> avui pagues ${INTERES} ptes d’interès. No pots comprar ni jugar al camp federat.</p>`
+    : `<p class="small">Amb la caixa en negatiu: ${INTERES} ptes d’interès per jornada, sense compres ni camp federat.</p>`;
+  card(`<div class="step">Vilanova · ${estacio} · T${temporadaDe(camp.jornada)} · Jornada ${dia}/${TEMPORADA}</div>
     <h2>${veins[i]} et demana un favor</h2>
-    <p>«Ens falten ${objectiu} punts per guanyar el repte del barri. Me’ls fas en tres tirades?»</p>
-    <p class="small">Confiança ${v.confianca} · Temor a la Federació ${v.temor}. Amb 60 de confiança puja el premi. Amb 30 de temor et demanen 18 punts.</p>
-    <p>Caixa ${camp.caixa} ptes · Menjar ${menjar} · Llenya ${camp.reserva ? 'en reserva' : llenya}</p>
-    <p class="small">${camp.jornada <= 2 ? 'Calma' : 'Vent variable'} · 4 ptes fixes i 1 per cada 4 punts. Prima de material +1.</p>`, [
-    { label: 'Accepta · +' + premi + ' ptes si ho fas', sub: 'Si falles, puja el temor i baixa la confiança', primary: true, onClick: () => juga(true) },
-    { label: 'Refusa i juga', sub: '−4 confiança · −5 temor', onClick: () => juga(false) },
-    { label: 'Taller i llenya', onClick: taller },
+    <p>«Ens falten ${objectiu} punts per guanyar el repte del barri. Me’ls fas en tres tirades des de ${metres(distancia)}?»</p>
+    <p class="small">Confiança ${v.confianca} (amb 60, més premi) · Temor ${v.temor} (amb ${TEMOR_ALT}, 8 punts més)</p>
+    <p>Caixa ${camp.caixa} ptes · Menjar ${menjar} · Llenya ${camp.reserva ? 'en reserva' : llenya}${interes ? ' · Interès ' + interes : ''}</p>
+    ${deute}
+    <p class="small">${camp.jornada <= 2 ? 'Calma' : 'Vent variable'} · Cobres ${JORNAL} + 1 per cada 4 punts + 1 de material.${dia === TEMPORADA ? ' Última jornada: després, balanç.' : ''}</p>`, [
+    {
+      label: `Accepta · +${premi} ptes o −${APOSTA}`,
+      sub: `Fet: confiança +12, temor −8. Fallat: confiança −10, temor +20${camp.jornada >= 3 ? ' i ho sap un altre veí' : ''}`,
+      primary: true, onClick: () => juga(true),
+    },
+    { label: 'Refusa i juga', sub: 'Sense aposta · confiança −4, temor −5', onClick: () => juga(false) },
+    ...(potPistaGran(camp) ? [{
+      label: federat ? 'Torna a la plaça' : 'Ves al camp federat',
+      sub: federat ? metres(THROW_DISTANCE.infantil) + ': 3 punts més, premi 6 ptes menor' : distanciaFederada + ': 3 punts menys, premi 6 ptes més alt',
+      onClick: () => { campGran = !campGran; jornada(); },
+    }] : []),
+    { label: 'Taller i llenya', sub: camp.pista ? undefined : 'Estalvia per al camp federat · ' + PREU_PISTA + ' ptes', onClick: taller },
     ...(camp.cronica.length ? [{ label: 'Crònica', onClick: cronica }] : []),
     { label: 'Menú', flat: true, onClick: menu },
   ]);
@@ -544,7 +592,8 @@ function startTirada() {
   S.selected = 0;
   S.inputs = [];
   S.pubilla = S.plan.pubilles[S.tirada];
-  plant(THROW_DISTANCE.infantil, [true, true, true, true, true, true], S.plan.wind[S.tirada]);
+  const distancia = S.mode === 'campanya' ? previsio(camp, campGran).distancia : THROW_DISTANCE.infantil;
+  plant(distancia, [true, true, true, true, true, true], S.plan.wind[S.tirada]);
   S.startDown = field.down();
   hud.tirada.textContent = `Tirada ${S.tirada + 1}/${TOTAL_TIRADES} · Ronda ${rondaOf(S.tirada) + 1}`;
   if (S.mode === 'campanya') hud.tirada.textContent = 'Tirada ' + (S.tirada + 1) + '/3 · J' + camp.jornada;
@@ -567,8 +616,8 @@ function tiradaSettled() {
     if (S.mode === 'campanya' && S.tirada >= TIRADES_PER_RONDA) {
       S.phase = 'end';
       hud.root.hidden = true;
-      if (acceptat && partidaScore(S.partida) >= previsio(camp).objectiu) aplaudiments();
-      desa(balanc(camp, acceptat, partidaScore(S.partida), usos));
+      if (acceptat && partidaScore(S.partida) >= previsio(camp, campGran).objectiu) aplaudiments();
+      desa(balanc(camp, acceptat, partidaScore(S.partida), usos, campGran));
       return cronica();
     }
     if (S.tirada >= TOTAL_TIRADES) return endPartida();
