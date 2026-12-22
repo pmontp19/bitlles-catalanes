@@ -16,6 +16,8 @@ Joc mòbil 3D de bitlles catalanes. La mecànica és la prioritat. Estètica ún
 ```
 src/game/constants.ts  Mides i regles del reglament FCBB. Font de veritat.
 src/game/rules.ts      Regles pures: puntuació, tirada, partida, pubilla, bitllots, llavor diària. Sense física ni DOM.
+src/game/duel.ts       Dos jugadors al mateix mòbil: ordre dels torns, estat per jugador i guanyador o empat. Pur.
+src/duel-ui.ts         Pantalles del mode de dos jugadors (noms, relleu, marcador doble, acta). No desa ni envia res.
 src/game/physics.ts    Rapier. Sense three.js ni DOM: es testeja a Node. `launchFromInput` mapeja gest → velocitats; `prediuTrajectoria`/`bitllesEnCami`/`zonaDeCaiguda` alimenten la guia.
 src/game/input.ts      Gest (pantalla) → ThrowInput {aim, power, spin}. Funció pura `gestureToInput`.
 src/game/gest-fx.ts    Feedback del gest en una capa 2D: traç del dit pel color de la zona (curt/bé/llarg), indicador de força amb la franja bona, fletxa d'efecte.
@@ -40,7 +42,7 @@ public/icones/         Icones de l'app (generades: placa esmaltada amb una bitll
 migrations/            Esquema de D1. Canvis d'esquema: nova migració, mai editar una d'aplicada.
 ```
 
-Regla de dependències: `constants` ← `rules` ← `physics` ← `main`; `scene` només depèn de `constants` i tipus. No importis three.js a `rules`/`physics`.
+Regla de dependències: `constants` ← `rules` ← `physics` ← `main`; `duel` depèn només de `constants` i `rules`; `scene` només depèn de `constants` i tipus. No importis three.js a `rules`/`physics`.
 
 Estètiques: una estètica és un mòdul que rep el `GameScene` i en canvia geometria visual (`pinGeo`, `clubGeo`, `decoratePin`), materials (`pinMatFor`, `clubMatFor`, `ringMat`), pista (`laneFor`), llum (`sun`, `hemi`, `scene.environment`), terra (`ground`), efectes (`onKnockDown`, `afterSync`, `tickers`) i postprocessat (`post`). El realisme es carrega sempre a l'arrencada (`import()` a `main.ts`); no hi ha cap altra estètica seleccionable. Mai toquis regles ni física des d'una estètica.
 
