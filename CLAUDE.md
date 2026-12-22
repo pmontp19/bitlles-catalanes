@@ -4,7 +4,7 @@ Joc mòbil 3D de bitlles catalanes. La mecànica és la prioritat. Estètica ún
 
 ## Ordres
 
-- `npm test`: regles, gest, física (Rapier sense navegador) i Worker. Ràpid (<2 s). Executa'l sempre.
+- `npm test`: regles, gest, física (Rapier sense navegador) i Worker. Uns 25 s (gairebé tots de `zona.test.ts`, que simula la guia de força). Executa'l sempre.
 - `npm run typecheck`: TypeScript estricte.
 - `npm run build`: compila a `dist/`.
 - `npm run sim`: ajust de dificultat per Monte Carlo (`N=40 CAT=masculina npm run sim`). Fes-lo servir abans i després de tocar física o el mapa del gest, i posa els números al missatge del commit.
@@ -29,7 +29,7 @@ docs/referencies/      Fotos reals (Wikimedia Commons) amb autoria i llicència.
 src/game/tutorial.ts   "Aprèn a jugar": lliçons de MECÀNICA (controls i sistemes propis del joc). Dades + `check`.
 src/game/regles.ts     "Les regles del joc": llibret del reglament real (pàgines) i qüestionari determinista.
 src/game/art.ts        Il·lustracions SVG (bitlla, bitllot, plantada, angle, pista, fitxa tècnica) i icones del HUD.
-src/game/feedback.ts   So i vibració. Punt únic per canviar-ho per Haptics natiu (Capacitor).
+src/game/feedback.ts   So i vibració. Punt únic per canviar-ho per Haptics natiu (Capacitor). Tot el so passa per un guany mestre (silenci desat a `so`; no afecta la vibració).
 src/main.ts            Màquina d'estats (menú, tutorial, regles, qüestionari, partida, diària, acta) i HUD.
 src/style.css          HUD de joc net; menús, lliçons, llibret i acta esqueuomòrfics (fusta, paper, placa esmaltada, segell).
 public/fonts/          Zilla Slab (rètols), Caveat (mà/guix), Source Serif 4 (llibret). OFL, allotjades al joc.

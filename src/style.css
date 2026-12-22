@@ -202,7 +202,13 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .score span { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--hud-muted); font-weight: 700; }
 .mid { text-align: center; display: grid; gap: 6px; justify-items: center; }
 .tirada { font-size: 13px; font-weight: 700; color: var(--hud-ink); background: var(--glass); padding: 4px 10px; border-radius: 99px; }
-.chips { display: flex; gap: 6px; }
+.chips { display: flex; gap: 6px; align-items: center; }
+.so { display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border: 0; border-radius: 99px; background: var(--glass); color: var(--hud-ink); cursor: pointer; pointer-events: auto; }
+.so svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.so path:first-child { stroke: none; }
+.so .creu, .so.mut .ones { display: none; }
+.so.mut .creu { display: inline; }
+.so:focus-visible { outline: 3px solid var(--gold); }
 .chip { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 99px; background: var(--hud-ink); color: #f7f5f0; }
 .chip.gold { background: var(--gold); color: var(--hud-ink); }
 .pins { display: grid; grid-template-columns: repeat(3, 10px); gap: 4px 5px; background: rgba(26, 34, 30, .76); padding: 7px 9px; border-radius: 12px; }

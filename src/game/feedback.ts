@@ -2,11 +2,27 @@
 let ctx: AudioContext | null = null;
 let fusta: AudioBuffer, saulo: AudioBuffer, aire: AudioBuffer;
 let ultimCop = -1;
+/** Tot el so passa per aquest guany; la vibració no. */
+let sortida: GainNode;
+const CLAU_SO = 'so';
+let mut = false;
+try { mut = localStorage.getItem(CLAU_SO) === '0'; } catch { /* sense emmagatzematge */ }
+
+export function silenciat() { return mut; }
+
+export function commutaSo() {
+  mut = !mut;
+  try { localStorage.setItem(CLAU_SO, mut ? '0' : '1'); } catch { /* sense emmagatzematge */ }
+  if (ctx) sortida.gain.value = mut ? 0 : 1;
+}
 
 export function unlockAudio() {
   if (!ctx) {
     try {
       ctx = new AudioContext({ latencyHint: 'interactive' });
+      sortida = ctx.createGain();
+      sortida.gain.value = mut ? 0 : 1;
+      sortida.connect(ctx.destination);
       fusta = mostra(ctx, 'fusta');
       saulo = mostra(ctx, 'saulo');
       aire = mostra(ctx, 'aire');
@@ -48,7 +64,7 @@ function reprodueix(audio: AudioContext, mostra: AudioBuffer, volum: number, vel
   font.buffer = mostra;
   font.playbackRate.value = velocitat;
   gain.gain.value = volum;
-  font.connect(gain).connect(audio.destination);
+  font.connect(gain).connect(sortida);
   font.start(t);
 }
 
@@ -87,7 +103,7 @@ export function cheer(big: boolean) {
     g.gain.setValueAtTime(0.0001, t + i * 0.09);
     g.gain.exponentialRampToValueAtTime(0.08, t + i * 0.09 + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.09 + 0.18);
-    o.connect(g).connect(ctx!.destination);
+    o.connect(g).connect(sortida);
     o.start(t + i * 0.09);
     o.stop(t + i * 0.09 + 0.2);
   });
@@ -104,7 +120,7 @@ export function aplaudiments() {
     cop.buffer = soroll;
     cop.playbackRate.value = .6 + Math.random() * .5;
     gain.gain.value = .09 * (1 - i / 30);
-    cop.connect(gain).connect(ctx.destination);
+    cop.connect(gain).connect(sortida);
     cop.start(ctx.currentTime + i * .04 + Math.random() * .08);
   }
 }
@@ -121,7 +137,7 @@ export function batec(intensitat: number) {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime((0.105 + 0.075 * intensitat) * (retard ? 0.62 : 1), t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-    o.connect(g).connect(ctx.destination);
+    o.connect(g).connect(sortida);
     o.start(t);
     o.stop(t + 0.15);
   }
