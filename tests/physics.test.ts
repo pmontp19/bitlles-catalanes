@@ -127,9 +127,10 @@ describe('previsió de la trajectòria', () => {
     expect(corba.caiguda.x).toBeLessThan(recte.caiguda.x - 0.2);
   });
   it('zones de caiguda', () => {
-    expect(zonaDeCaiguda(4)).toBe('curt');
-    expect(zonaDeCaiguda(1)).toBe('be');
-    expect(zonaDeCaiguda(-1)).toBe('llarg');
+    const zona = (power: number) => zonaDeCaiguda(launchFromInput({ aim: 0, power, spin: 0 }, D, BITLLOTS.cinta));
+    expect(zona(0.4)).toBe('curt');
+    expect(zona(0.85)).toBe('be');
+    expect(zona(0.95)).toBe('llarg');
   });
   it('un llançament centrat passa per les bitlles del mig', () => {
     const cami = bitllesEnCami(prediuTrajectoria({ aim: 0, power: 0.7, spin: 0 }, D, BITLLOTS.cinta), PIN_LAYOUT);

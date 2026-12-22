@@ -727,12 +727,12 @@ function renderPins() {
   hud.pins.innerHTML = down.map((d, i) => `<i class="${d ? 'down' : ''} ${i === S.pubilla ? 'pub' : ''}"></i>`).join('');
 }
 
-/** Franja de força que fa caure el bitllot just davant de les bitlles, per a la punteria i l'efecte actuals. */
+/** Franja de força que arriba a tombar bitlles, per a la punteria i l'efecte actuals. */
 function franjaBona(g: ThrowInput, spec: (typeof BITLLOTS)[BitllotKind]): [number, number] | null {
   let lo = -1, hi = -1;
   for (let k = 0; k <= 40; k++) {
     const p = k / 40;
-    if (zonaDeCaiguda(launchFromInput({ ...g, power: p }, field.distance, spec).landing.z) === 'be') { if (lo < 0) lo = p; hi = p; }
+    if (zonaDeCaiguda(launchFromInput({ ...g, power: p }, field.distance, spec)) === 'be') { if (lo < 0) lo = p; hi = p; }
   }
   return lo < 0 ? null : [lo, hi];
 }

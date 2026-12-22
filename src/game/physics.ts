@@ -1,6 +1,6 @@
 // Física de la pista amb Rapier. No depèn de three.js ni del DOM: es fa servir igual al navegador i als tests.
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CLUB_PROFILE, GRAVITY, PIN_DENSITY, PIN_LAYOUT, PIN_PROFILE } from './constants';
+import { CLUB_PROFILE, GRAVITY, PIN_DENSITY, PIN_HEIGHT, PIN_LAYOUT, PIN_PROFILE } from './constants';
 import { isKnocked, tiltFromVertical, type BitllotSpec, type Quat } from './rules';
 
 let ready: Promise<void> | null = null;
@@ -60,12 +60,37 @@ export function launchFromInput(input: ThrowInput, distance: number, spec: Pick<
   };
 }
 
-/** Zona on cau el bitllot: massa curt, bé (cau just davant i entra a la plantada) o massa llarg. */
 export type Zona = 'curt' | 'be' | 'llarg';
-export function zonaDeCaiguda(landingZ: number): Zona {
-  if (landingZ > 2.2) return 'curt';
-  if (landingZ < -0.35) return 'llarg';
-  return 'be';
+/** Si toca terra més enrere d'aquesta z, sovint ja no arriba a les bitlles. */
+const CAIGUDA_MAXIMA = 0.55;
+/** Per sobre d'aquesta alçada el bitllot passa per damunt de les bitlles: bitlla més radi del bitllot. */
+const ALCADA_DE_CONTACTE = PIN_HEIGHT + Math.max(...CLUB_PROFILE.map(([r]) => r));
+/** Llargada dibuixada de la lliscada. A la física varia molt amb els rebots: és orientativa. */
+const LLISCADA = 2;
+/** Un tir curt es dibuixa aturat abans d'aquesta z, sense arribar a les bitlles. */
+const ATURADA_CURT = 0.3;
+
+type Llancament = ReturnType<typeof launchFromInput>;
+
+/** Posició al vol al cap de `t` segons (paràbola amb l'efecte, sense vent). */
+function alVol(l: Llancament, t: number) {
+  return {
+    x: l.position.x + l.velocity.x * t + 0.5 * l.curveAccel * t * t,
+    y: l.position.y + l.velocity.y * t + 0.5 * GRAVITY * t * t,
+    z: l.position.z + l.velocity.z * t,
+  };
+}
+
+/**
+ * Zona del llançament, ajustada amb tirades simulades (tests/zona.test.ts):
+ * - curt: toca terra massa lluny de les bitlles;
+ * - llarg: creua la línia de les bitlles (z = 0) encara massa amunt. El límit en metres de caiguda
+ *   canvia amb la distància, perquè com més lluny es llança més vertical baixa el bitllot;
+ * - bé: la resta, encara que caigui passada la primera filera.
+ */
+export function zonaDeCaiguda(l: Llancament): Zona {
+  if (l.landing.z > CAIGUDA_MAXIMA) return 'curt';
+  return alVol(l, -l.position.z / l.velocity.z).y > ALCADA_DE_CONTACTE ? 'llarg' : 'be';
 }
 
 /**
@@ -74,31 +99,33 @@ export function zonaDeCaiguda(landingZ: number): Zona {
  */
 export function prediuTrajectoria(input: ThrowInput, distance: number, spec: Pick<BitllotSpec, 'aimScale' | 'spinScale'>) {
   const l = launchFromInput(input, distance, spec);
-  const p = { ...l.position };
-  const v = { ...l.velocity };
-  const vol: { x: number; y: number; z: number }[] = [{ ...p }];
-  const dt = 1 / 60;
-  for (let i = 0; i < 240 && p.y > 0; i++) {
-    v.x += l.curveAccel * dt;
-    v.y += GRAVITY * dt;
-    p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt;
-    vol.push({ x: p.x, y: Math.max(0, p.y), z: p.z });
-  }
-  // Per terra: segueix la direcció horitzontal amb una lliscada que depèn de la velocitat.
-  const h = Math.hypot(v.x, v.z) || 1;
-  const lliscada = Math.min(3.5, 0.18 * h * h);
-  const terra = { x: p.x + (v.x / h) * lliscada, y: 0, z: p.z + (v.z / h) * lliscada };
-  return { vol, caiguda: { x: p.x, z: p.z }, terra, zona: zonaDeCaiguda(p.z) };
+  const zona = zonaDeCaiguda(l);
+  const T = l.flightTime;
+  const vol: { x: number; y: number; z: number }[] = [];
+  for (let t = 0; t < T; t += 1 / 60) vol.push(alVol(l, t));
+  const fi = { ...alVol(l, T), y: 0 };
+  vol.push(fi);
+  // Punt de la baixada a partir del qual el bitllot ja pot tocar una bitlla.
+  const vy = l.velocity.y;
+  const tContacte = (vy + Math.sqrt(vy * vy - 2 * GRAVITY * (l.position.y - ALCADA_DE_CONTACTE))) / -GRAVITY;
+  const entrada = alVol(l, tContacte);
+  // Per terra: segueix la direcció horitzontal que porta en caure.
+  const vx = l.velocity.x + l.curveAccel * T;
+  const h = Math.hypot(vx, l.velocity.z);
+  const dx = (vx / h) * LLISCADA, dz = (l.velocity.z / h) * LLISCADA;
+  const k = zona === 'curt' ? Math.min(1, Math.max(0, fi.z - ATURADA_CURT) / -dz) : 1;
+  const terra = { x: fi.x + dx * k, y: 0, z: fi.z + dz * k };
+  return { vol, entrada, caiguda: { x: fi.x, z: fi.z }, terra, zona };
 }
 
-/** Bitlles que la trajectòria prevista (des de la caiguda fins al final de la lliscada) passa a prop. */
+/** Bitlles que la trajectòria prevista (des que baixa a la seva alçada fins al final de la lliscada) passa a prop. */
 export function bitllesEnCami(pred: ReturnType<typeof prediuTrajectoria>, pins: ReadonlyArray<readonly [number, number]>, radi = 0.16): boolean[] {
-  const a = pred.caiguda, b = pred.terra;
-  const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1;
-  return pins.map(([x, z]) => {
+  const trams = [[pred.entrada, pred.caiguda], [pred.caiguda, pred.terra]];
+  return pins.map(([x, z]) => trams.some(([a, b]) => {
+    const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1;
     const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / len2));
     return Math.hypot(a.x + t * dx - x, a.z + t * dz - z) < radi;
-  });
+  }));
 }
 
 export class Field {

@@ -43,7 +43,7 @@ export const LESSONS: Lesson[] = [
   {
     id: 'llanca',
     title: 'Llança',
-    intro: 'Posa el dit a la part de baix de la pantalla, arrossega\'l cap amunt i deixa anar. Com més llarg és el gest, més lluny arriba el bitllot. L\'anella groga et mostra on caurà.',
+    intro: 'Posa el dit a la part de baix de la pantalla, arrossega\'l cap amunt i deixa anar. Com més llarg és el gest, més lluny arriba el bitllot. L\'anella de terra et mostra on caurà: quan és verda, el tir arriba a les bitlles.',
     goal: 'Tomba almenys una bitlla',
     distance: 6.5,
     present: ALL,
@@ -52,7 +52,7 @@ export const LESSONS: Lesson[] = [
     ghost: 'straight',
     check: (s) => newlyDown(s) >= 1,
     success: 'Molt bé! Ja saps llançar.',
-    fail: 'Cap bitlla. Fes el gest més llarg o més curt fins que l\'anella caigui just davant de les bitlles.',
+    fail: 'Cap bitlla. Fes el gest més llarg o més curt fins que l\'anella es posi verda.',
   },
   {
     id: 'apunta',
