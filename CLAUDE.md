@@ -36,6 +36,7 @@ src/main.ts            Màquina d'estats (menú, tutorial, regles, qüestionari,
 src/style.css          HUD de joc net; menús, lliçons, llibret i acta esqueuomòrfics (fusta, paper, placa esmaltada, segell).
 public/fonts/          Zilla Slab (rètols), Caveat (mà/guix), Source Serif 4 (llibret). OFL, allotjades al joc.
 src/game/diaria.ts     Plantada del dia, compartit client/servidor: data (Europe/Madrid), llavor, verificació de partides, àlies.
+src/game/intent.ts     Intent en curs de la plantada: desat a cada llançament (`diaria-curs:<data>`), lectura segura i repetició de la tirada amb la mateixa física.
 src/worker/index.ts    Worker de Cloudflare: Static Assets + API de la plantada (rànquing a D1, binding `DB`).
 src/installa.ts        PWA: quan i com proposar la instal·lació (Android: avís natiu; iOS: instruccions). Registra el service worker.
 public/sw.js           Service worker: pàgina amb xarxa primer, fitxers amb memòria cau primer, /api/ mai. Si canvies l'estratègia, puja `CACHE`.
@@ -76,7 +77,7 @@ Mentre arrossegues: bitllot a la mà (escena superposada sense profunditat de ca
 
 ## Plantada del dia
 
-El servidor no es fia del client: rep `{down, used}` de cada tirada i recalcula la puntuació amb `verificaPartida` (mateixes regles que el joc, pubilla real del dia). Un intent per jugador i dia (clau `(date, player)`); el client també ho desa a `localStorage` (`diaria:<data>`). Prova local: `npx wrangler d1 migrations apply bitlla --local` i `npm run cf:dev`.
+El servidor no es fia del client: rep `{down, used}` de cada tirada i recalcula la puntuació amb `verificaPartida` (mateixes regles que el joc, pubilla real del dia). Un intent per jugador i dia (clau `(date, player)`); el client també ho desa a `localStorage` (`diaria:<data>`). El llançament es desa en deixar anar el bitllot; en recarregar, `repeteix` torna a simular la tirada en curs. Validar els gestos al servidor: vegeu `docs/validacio-servidor.md`. Prova local: `npx wrangler d1 migrations apply bitlla --local` i `npm run cf:dev`.
 
 ## Convencions
 
