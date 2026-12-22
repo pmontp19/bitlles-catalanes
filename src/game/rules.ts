@@ -83,7 +83,7 @@ export type BitllotSpec = {
 export const BITLLOTS: Record<BitllotKind, BitllotSpec> = {
   alzina: { kind: 'alzina', name: 'Alzina', hint: 'Pesat. Arrasa, però costa deixar-ne una.', density: 1150, restitution: 0.15, friction: 0.55, aimScale: 1, spinScale: 0.8, color: 0x8a5a34 },
   boix: { kind: 'boix', name: 'Boix', hint: 'Lleuger i viu. Rebota i va lluny.', density: 650, restitution: 0.45, friction: 0.35, aimScale: 1, spinScale: 1, color: 0xd9b26a },
-  cinta: { kind: 'cinta', name: 'Amb cinta', hint: 'Més control: la punteria és més fina.', density: 900, restitution: 0.25, friction: 0.5, aimScale: 0.6, spinScale: 0.9, color: 0x3d6fb6 },
+  cinta: { kind: 'cinta', name: 'Amb cinta', hint: 'Més control: la punteria és més fina.', density: 900, restitution: 0.25, friction: 0.5, aimScale: 0.8, spinScale: 0.9, color: 0x3d6fb6 },
   torcat: { kind: 'torcat', name: 'Torçat', hint: 'Efecte exagerat. Corba molt.', density: 900, restitution: 0.25, friction: 0.45, aimScale: 1, spinScale: 1.9, color: 0x6b8e3a },
 };
 export const ALL_BITLLOTS: BitllotKind[] = ['alzina', 'boix', 'cinta', 'torcat'];

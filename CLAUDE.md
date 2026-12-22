@@ -7,7 +7,7 @@ Joc mòbil 3D de bitlles catalanes. La mecànica és la prioritat. Estètica ún
 - `npm test`: regles, gest, física (Rapier sense navegador) i Worker. Uns 25 s (gairebé tots de `zona.test.ts`, que simula la guia de força). Executa'l sempre.
 - `npm run typecheck`: TypeScript estricte.
 - `npm run build`: compila a `dist/`.
-- `npm run sim`: ajust de dificultat per Monte Carlo (`N=40 CAT=masculina npm run sim`). Fes-lo servir abans i després de tocar física o el mapa del gest, i posa els números al missatge del commit.
+- `npm run sim`: ajust de dificultat per Monte Carlo amb un jugador simulat que apunta (`scripts/jugador.ts`), a tres nivells. Uns 10 min amb el `N=200` per defecte; per comparar bitllots cal `N=1000` (24-31 min). Fes-lo servir abans i després de tocar física, el mapa del gest o els bitllots, i posa els números al missatge del commit. Opcions (`CAT`, `PROVA`, `KINDS`, `MANS`) a la capçalera de `scripts/tune.ts`.
 - `npm run e2e`: amb `npx vite preview --port 4173` engegat, juga el tutorial sencer i una partida de 9 tirades en un mòbil simulat i desa captures. Falla si hi ha errors de pàgina. Per defecte fa servir `?proves` (sense realisme: el render per programari del contenidor el faria trigar més d'una hora); per provar el realisme, `E2E_QUERY='&q=baixa'` i molta paciència.
 - `npm run cf:dev` / `npm run deploy`: Worker de Cloudflare (Static Assets + API de la plantada del dia). **Per desplegar, segueix [DEPLOY.md](DEPLOY.md)** (cal crear la D1 i posar-ne el `database_id` a `wrangler.jsonc`).
 
