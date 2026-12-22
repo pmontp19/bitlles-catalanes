@@ -7,6 +7,7 @@ import './style.css';
 import { bitllesEnCami, Field, initPhysics, launchFromInput, prediuTrajectoria, STEP, zonaDeCaiguda, type ThrowInput } from './game/physics';
 import { GestFx } from './game/gest-fx';
 import { GameScene } from './game/scene';
+import { creaDuel } from './duel-ui';
 import { SwipeInput } from './game/input';
 import { Tentineig } from './game/tentineig';
 import { aplaudiments, batec, caiguda, cheer, commutaSo, knock, llancament, silenciat, unlockAudio, vibrate } from './game/feedback';
@@ -47,7 +48,7 @@ botoSo.addEventListener('click', () => { unlockAudio(); commutaSo(); pintaSo(); 
 pintaSo();
 
 // ---------- Estat ----------
-type Mode = 'tutorial' | 'partida' | 'campanya' | 'daily' | 'regles';
+type Mode = 'tutorial' | 'partida' | 'campanya' | 'daily' | 'regles' | 'duel';
 type Phase = 'menu' | 'card' | 'aim' | 'flight' | 'result' | 'end';
 
 let scene: GameScene;
@@ -199,6 +200,7 @@ function menu() {
     { label: 'Aprèn a jugar', sub: done ? 'Controls i mecàniques' : 'Comença per aquí: 7 lliçons curtes', primary: !done, onClick: () => startTutorial(0) },
     { label: 'Les regles del joc', sub: regles ? 'El reglament de les bitlles catalanes' : 'El reglament real, il·lustrat', onClick: () => showRegles(0) },
     { label: 'Partida ràpida', sub: '9 tirades a 9,5 m', primary: done, onClick: () => startPartida('partida') },
+    { label: 'Dos jugadors', sub: 'Per torns, passant-vos el mòbil', onClick: () => duel.demanaNoms() },
     { label: 'Plantada del dia', sub: avui ? `Avui: ${partidaScore(avui.partida)} punts · nova d'aquí a ${fins(minutsFinsDema())}` : 'Un intent al dia, igual per a tothom', onClick: () => void startDaily() },
   ];
   if (new URLSearchParams(location.search).get('escenari') !== 'parc') {
@@ -582,7 +584,7 @@ async function showRanking() {
 }
 
 /** Tria 3 de 4: a l'inici de cada ronda, el jugador deixa un bitllot a la banqueta. */
-function chooseBench() {
+function chooseBench(fet?: (banqueta: BitllotKind) => void) {
   const ronda = rondaOf(S.tirada) + 1;
   const items = ALL_BITLLOTS.map((k) => {
     const b = BITLLOTS[k];
@@ -594,7 +596,8 @@ function chooseBench() {
     const bench = b.dataset.k as BitllotKind;
     S.hand = ALL_BITLLOTS.filter((k) => k !== bench);
     closeCard();
-    startTirada();
+    if (fet) fet(bench);
+    else startTirada();
   }));
 }
 
@@ -620,6 +623,7 @@ function tiradaSettled() {
   S.log.push({ down: [...down], used: S.used.length });
   S.phase = 'result';
   showResult(r);
+  if (S.mode === 'duel') return duel.anota(r);
   hud.score.textContent = String(partidaScore(S.partida));
   setTimeout(() => {
     hud.toast.className = 'toast';
@@ -735,6 +739,9 @@ function showActa(g: DiariaGuardada | null, record = false) {
   lligaNotaInstallar(() => showActa(g, record));
 }
 
+// ---------- Dos jugadors (per torns) ----------
+const duel = creaDuel({ S, card, chooseBench, startTirada, menu });
+
 // ---------- Tirada (comú) ----------
 function plant(distance: number, present: boolean[], wind: number) {
   field?.free();
@@ -746,6 +753,7 @@ function plant(distance: number, present: boolean[], wind: number) {
   S.lastPinPos = field.pinStates().map((p) => (p ? { x: p.x, y: p.y, z: p.z } : null));
   scene.updateCamera('aim', undefined, 0, true);
   hud.root.hidden = false;
+  hud.root.classList.toggle('duel', S.mode === 'duel');
   hud.wind.hidden = Math.abs(wind) < 0.05;
   hud.wind.textContent = wind > 0 ? `Vent → ${(wind * 10).toFixed(0)}` : `← ${(-wind * 10).toFixed(0)} Vent`;
   renderPins();

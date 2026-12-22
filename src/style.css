@@ -279,3 +279,31 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .throw-detail, #copy-status { font: 600 14px/1.4 var(--ui); color: var(--enamel); text-align: center; }
 #copy-status:empty { display: none; }
 .throw-detail { white-space: pre-line; min-height: 2.8em; align-content: center; }
+
+/* ---------- Dos jugadors ---------- */
+/* Al HUD, el marcador doble substitueix el total únic. */
+#hud:not(.duel) .duel-score, #hud.duel .score { display: none; }
+#hud.duel .top { gap: 8px; }
+#hud.duel .chips { gap: 4px; white-space: nowrap; }
+#hud.duel .so { width: 32px; }
+.duel-score { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; width: 104px; padding: 4px; border-radius: 12px; background: var(--glass); color: var(--hud-ink); }
+.duel-score div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 2px 6px; border-radius: 8px; }
+.duel-score div.torn { background: var(--hud-ink); color: #f7f5f0; }
+.duel-score span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; }
+.duel-score b { font-size: 20px; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
+
+.relleu-passa { text-align: center; }
+.card h2.relleu-nom { text-align: center; font-size: 40px; overflow-wrap: anywhere; }
+.relleu-marcador { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.relleu-marcador div { display: grid; justify-items: center; align-content: space-between; gap: 2px; min-width: 0; padding: 8px 6px; border: 1.5px solid var(--paper-edge); border-radius: 6px; }
+.relleu-marcador div.torn { border: 2.5px solid var(--enamel); background: rgba(255, 255, 255, .45); }
+.relleu-marcador span { max-width: 100%; overflow-wrap: anywhere; text-align: center; font: 600 15px var(--serif); }
+.relleu-marcador b { font: 700 36px/1 var(--hand); }
+
+.duel-veredicte { display: grid; justify-items: center; gap: 8px; text-align: center; padding-top: 4px; }
+.duel-veredicte h2 { max-width: 100%; overflow-wrap: anywhere; }
+.duel-acta { display: grid; gap: 4px; min-width: 0; }
+.duel-cap { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.duel-cap h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; font: 700 20px var(--sign); }
+.duel-cap b { font: 700 34px/1 var(--hand); }
+.duel-acta.guanya .duel-cap { color: var(--enamel); }
