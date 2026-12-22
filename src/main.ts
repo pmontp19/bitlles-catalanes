@@ -6,7 +6,7 @@ import { GestFx } from './game/gest-fx';
 import { GameScene } from './game/scene';
 import { SwipeInput } from './game/input';
 import { Tentineig } from './game/tentineig';
-import { aplaudiments, batec, caiguda, cheer, knock, llancament, unlockAudio, vibrate } from './game/feedback';
+import { aplaudiments, batec, caiguda, cheer, commutaSo, knock, llancament, silenciat, unlockAudio, vibrate } from './game/feedback';
 import { LESSONS, type Lesson } from './game/tutorial';
 import { PAGINES, questionari, type Pregunta } from './game/regles';
 import { clubIcon } from './game/art';
@@ -32,6 +32,16 @@ const store = {
   get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* sense emmagatzematge */ } },
 };
+
+// ---------- So ----------
+const botoSo = $<HTMLButtonElement>('so');
+function pintaSo() {
+  botoSo.classList.toggle('mut', silenciat());
+  botoSo.setAttribute('aria-pressed', String(silenciat()));
+}
+botoSo.addEventListener('pointerdown', (e) => e.stopPropagation()); // que no compti com a tirada
+botoSo.addEventListener('click', () => { unlockAudio(); commutaSo(); pintaSo(); });
+pintaSo();
 
 // ---------- Estat ----------
 type Mode = 'tutorial' | 'partida' | 'campanya' | 'daily' | 'regles';
@@ -192,6 +202,7 @@ function menu() {
     items.push({ label: 'Campanya de Vilanova', sub: 'Jornada ' + camp.jornada + ' · 3 tirades', onClick: jornada });
   }
   if (canviaTemps) items.push({label:'Hora i temps',sub:hores[condicions.hora]+' · '+cels[condicions.temps],onClick:triaTemps});
+  items.push({ label: silenciat() ? 'So: silenciat' : 'So: activat', flat: true, onClick: () => { commutaSo(); pintaSo(); menu(); } });
   for (const b of items) actions.appendChild(button(b));
   if (potInstallar() && Number(store.get('partides') ?? 0) >= 1) {
     actions.appendChild(button({ label: 'Instal·la Bitlla!', sub: 'Pantalla completa i sense connexió', flat: true, onClick: () => void proposaInstallar(menu) }));
@@ -625,8 +636,9 @@ function showActa(g: DiariaGuardada | null, record = false) {
     ? g?.rank ? `<p class="posicio">${ordinal(g.rank)} de ${g.count} avui</p>` : `<p class="small">${g?.enviada === false || !g?.enviada ? 'No s\'ha pogut enviar al rànquing.' : ''}</p>`
     : '';
   const dema = daily ? `<p class="small">Nova plantada d'aquí a ${fins(minutsFinsDema())}.</p>` : '';
+  const comparteix = typeof navigator.share === 'function';
   const buttons: Btn[] = [
-    { label: 'Copia el resultat', primary: true, onClick: () => {
+    { label: 'Copia el resultat', primary: !comparteix, onClick: () => {
       const status = $('copy-status'), preview = $('share-text');
       const manual = () => {
         if (!preview.isConnected) return;
@@ -641,6 +653,11 @@ function showActa(g: DiariaGuardada | null, record = false) {
       void navigator.clipboard.writeText(text).then(() => { status.textContent = 'Resultat copiat'; }, manual);
     } },
   ];
+  // Menú natiu del mòbil. Cancel·lar-lo no és cap error; si falla, es copia com sempre.
+  const copia = buttons[0].onClick;
+  if (comparteix) buttons.unshift({ label: 'Comparteix el resultat', primary: true, onClick: () => {
+    navigator.share({ text }).catch((e: unknown) => { if ((e as Error)?.name !== 'AbortError') copia(); });
+  } });
   if (daily) {
     buttons.push({ label: 'Rànquing del dia', onClick: () => void showRanking() });
     if (g && !g.enviada) buttons.push({ label: store.get('alies') ? 'Torna a enviar' : 'Envia al rànquing', onClick: () => void enviaDiaria(g) });
