@@ -21,7 +21,8 @@ export type EscenariId = 'vilanova' | 'parc';
 /** Un escenari: foto 360° (llum i fons), terra, i com es marquen pista i bitlles. */
 type Escenari = {
   hdr: string;
-  pano: string;
+  /** Foto de fons projectada. Vilanova no en té: es construeix al joc. */
+  pano?: string;
   /** Direcció del sol dins la foto (calculada del píxel més brillant). */
   sunInPhoto: THREE.Vector3;
   /** Gir de la foto perquè la càmera miri cap a la part bonica i el sol il·lumini bé. */
@@ -50,7 +51,7 @@ const ESCENARIS: Record<EscenariId, Escenari> = {
   // Pista de Vilanova i la Geltrú (fotos de referència): sauló clar, cel blau, sol alt i blocs de pisos.
   // Wide Street només aporta la il·luminació indirecta.
   vilanova: {
-    hdr: 'vilanova_entorn_1k.hdr', pano: 'vilanova_entorn_4k.jpg', sunInPhoto: new THREE.Vector3(0.477, 0.796, 0.373), rotY: 0, photoHeight: 1.7,
+    hdr: 'vilanova_entorn_1k.hdr', sunInPhoto: new THREE.Vector3(0.477, 0.796, 0.373), rotY: 0, photoHeight: 1.7,
     groundDiffuse: saulo, ground: [30, 44, 4], sun: 3.4, env: 0.85, exposure: 0.91, lines: 'cordill', paint: 'cap', pebbles: 500,
   },
 };
@@ -370,7 +371,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     : null;
   const [hdr, pano, tD, tN, tA, wD, wN, wA, fD, fN, fA, entorn, model] = await Promise.all([
     new RGBELoader().loadAsync(BASE + E.hdr),
-    vilanova ? null : loadTex(tl, E.pano, true),
+    E.pano ? loadTex(tl, E.pano, true) : null,
     loadTex(tl, E.groundDiffuse, true, 6),
     loadTex(tl, vilanova ? sauloNormal : 'terra_nor_2k.jpg', false, 6),
     loadTex(tl, vilanova ? sauloArm : 'terra_arm_2k.jpg', false, 6),
