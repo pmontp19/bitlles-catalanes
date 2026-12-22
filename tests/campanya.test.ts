@@ -144,3 +144,10 @@ test('cap estratègia trivial guanya sense decidir', () => {
     expect(r[nom].deute).toBeGreaterThan(criteri.deute + 0.2);
   }
 });
+
+test('les compres compten com a despesa al balanç de la temporada', () => {
+  let c = compra({ ...nova(), caixa: 50, complerts: ENCARRECS_PISTA }, 'pista');
+  c = compra(c, 'llenya');
+  for (let i = 0; i < TEMPORADA; i++) c = balanc(c, true, 30, []);
+  expect(c.tancament!.ingressos - c.tancament!.despeses).toBe(c.caixa - 50);
+});

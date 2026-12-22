@@ -103,6 +103,7 @@ export function compra(c: Campanya, tria: BitllotKind | 'llenya' | 'pista') {
   if (c.caixa < cost || tingut || (tria === 'pista' && c.complerts < ENCARRECS_PISTA)) return c;
   const next = structuredClone(c);
   next.caixa -= cost;
+  next.resum.despeses += cost;
   if (tria === 'llenya') next.estoc = 1;
   else if (tria === 'pista') {
     next.pista = true;
