@@ -4,7 +4,7 @@ Joc mòbil 3D de bitlles catalanes. La mecànica és la prioritat. Estètica ún
 
 ## Ordres
 
-- `npm test`: regles, gest, física (Rapier sense navegador) i Worker. Ràpid (<2 s). Executa'l sempre.
+- `npm test`: regles, gest, física (Rapier sense navegador) i Worker. Uns 25 s (gairebé tots de `zona.test.ts`, que simula la guia de força). Executa'l sempre.
 - `npm run typecheck`: TypeScript estricte.
 - `npm run build`: compila a `dist/`.
 - `npm run sim`: ajust de dificultat per Monte Carlo (`N=40 CAT=masculina npm run sim`). Fes-lo servir abans i després de tocar física o el mapa del gest, i posa els números al missatge del commit.
