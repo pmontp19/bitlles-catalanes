@@ -13,7 +13,8 @@
     "cf:dev": "npm run build && wrangler dev",
     "deploy": "npm run build && npm run deploy:cf",
     "deploy:cf": "wrangler d1 migrations apply bitlla --remote && wrangler deploy",
-    "e2e": "node scripts/e2e.cjs"
+    "e2e": "node scripts/e2e.cjs",
+    "sim:campanya": "node --import tsx scripts/sim-campanya.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.14.0",

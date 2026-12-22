@@ -19,11 +19,27 @@ Les condicions són simulades i visuals. El vent de la campanya i de la plantada
 
 ## Campanya de Vilanova
 
-Tria **Campanya de Vilanova** al menú. Cada jornada jugues tres tirades. Accepta un encàrrec per guanyar un extra o refusa’l per reduir el temor a la Federació. La confiança modifica el premi i el temor pot apujar l’objectiu. Des de la tercera jornada, un encàrrec fallit pot arribar a un altre veí. La crònica identifica qui ho explica i mostra els darrers dotze balanços.
+Tria **Campanya de Vilanova** al menú. Cada jornada jugues tres tirades i un veí et fa un encàrrec. Abans de decidir veus què hi guanyes i què hi perds:
 
-L’estació canvia cada dues jornades. Consulta els preus del menjar i la llenya, i compra llenya per a la jornada següent si preveus una pujada. Cada llançament desgasta el bitllot 8 punts. Si en fas servir un que ha començat la jornada per sota del 30%, perds una pesseta de prima. El taller el restaura per tres pessetes. La física és la mateixa en tots els modes.
+| | Condició |
+|---|---|
+| Objectiu | 18 punts; 26 si el veí té 15 o més de temor |
+| Si l’acceptes i el fas | +8 ptes (+10 amb 60 de confiança), confiança +12, temor −8 |
+| Si l’acceptes i falles | −6 ptes d’aposta, confiança −10, temor +20; des de la tercera jornada se n’assabenta un altre veí |
+| Si el refuses | sense premi ni aposta, confiança −4, temor −5 |
+| Cada jornada | cobres 2 ptes fixes, 1 per cada 4 punts i 1 de prima de material; pagues menjar i llenya |
 
-Les compres i les jornades acabades es desen al navegador. Si surts a mitja jornada, la repetiràs amb el mateix vent i les mateixes pubilles. La campanya té un desat propi i no envia resultats al rànquing.
+**Temporada.** Són 8 jornades (dues per estació). En acabar, el balanç mostra encàrrecs, ingressos, despeses, caixa i camp, i pots començar la temporada següent amb tot el que tens. La temporada és *rodona* si tens el camp federat i cap deute.
+
+**Deute.** Si comences una jornada amb la caixa en negatiu, pagues 2 ptes d’interès, no pots comprar i no pots jugar al camp federat. El deute no passa mai de 20 ptes i se salda complint encàrrecs.
+
+**Camp federat (11,5 m).** Costa 30 ptes, un sol cop, i demana 3 encàrrecs complerts. Cada jornada pots triar-lo: es demanen 3 punts menys i el premi és 6 ptes més alt. La partida ràpida i la plantada del dia continuen a 9,5 m.
+
+**Llenya i bitllots.** Pots comprar llenya per a la jornada següent si preveus una pujada. Cada llançament desgasta el bitllot 8 punts. Si en fas servir un que ha començat la jornada per sota del 30%, perds la pesseta de prima. El taller el restaura per tres pessetes. El desgast no canvia mai la trajectòria.
+
+Les compres i les jornades acabades es desen al navegador, i els desats anteriors es conserven. Si surts a mitja jornada, la repetiràs amb el mateix vent i les mateixes pubilles. La campanya té un desat propi i no envia resultats al rànquing.
+
+`npm run sim:campanya` compara estratègies amb un jugador mitjà (les freqüències de `npm run sim`). `scripts/campanya.cjs` prova el flux al navegador.
 
 [Captures, referències i proves de Vilanova](docs/world-taste.md)
 
