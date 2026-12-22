@@ -69,6 +69,7 @@ Mentre arrossegues, el bitllot que tens a la mà segueix el dit, s'inclina amb l
 - **Aprèn a jugar:** set lliçons jugables sobre el *control* del joc: llançar, apuntar, efecte, triar el bitllot al bastidor, deixar-ne una, la pubilla i el tria 3 de 4 amb els bitllots estalviats. El menú el proposa com a primera opció fins que l'acabes o el saltes.
 - **Les regles del joc:** llibret il·lustrat del reglament real (el joc, el material, la plantada, la tirada, la puntuació, bitlla tombada i la partida) i un qüestionari de cinc preguntes per posar-se a prova.
 - **Partida ràpida:** 9 tirades a 9,5 m.
+- **Dos jugadors:** al mateix mòbil i per torns. Cadascú escriu el nom i juga 9 tirades, alternant-les, amb la mateixa pubilla i el mateix vent. Cada jugador tria el seu bitllot de banqueta i té el seu multiplicador de bitllots estalviats. Una targeta avisa quan s'ha de passar el mòbil, el marcador mostra els dos totals i l'acta final, les dues partides i el guanyador o l'empat. No compta per al rècord, la campanya ni la plantada del dia.
 - **Plantada del dia:** la mateixa pubilla i el mateix vent per a tothom, **un sol intent al dia** (canvia a mitjanit, hora de Catalunya). En acabar surt la posició al rànquing, que es veu en una pissarra, i es pot copiar el resultat per compartir-lo:
 
   ```
@@ -130,6 +131,8 @@ El codi l'escriuen sobretot agents. Per a l'arquitectura, les convencions i les 
 ```
 src/game/constants.ts  Mides del reglament (font de veritat)
 src/game/rules.ts      Regles pures: puntuació, partida, pubilla, bitllots
+src/game/duel.ts       Torns i resultat de la partida de dos jugadors
+src/duel-ui.ts         Pantalles de la partida de dos jugadors
 src/game/physics.ts    Física amb Rapier, sense render (també corre a Node)
 src/game/input.ts      Gest → força, punteria i efecte
 src/game/scene.ts      Render amb three.js (gris) i ganxos per a les estètiques
