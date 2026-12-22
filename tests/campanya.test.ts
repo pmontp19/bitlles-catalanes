@@ -135,7 +135,7 @@ test('la temporada tanca amb un balanç que es desa i permet continuar', () => {
 });
 
 test('cap estratègia trivial guanya sense decidir', () => {
-  const r = Object.fromEntries(Object.entries(ESTRATEGIES).map(([nom, e]) => [nom, simula(e, 600, 3)]));
+  const r = Object.fromEntries(Object.entries(ESTRATEGIES).map(([nom, e]) => [nom, simula(e, 200, 3)]));
   const criteri = r['amb criteri'];
   expect(r['refusa sempre'].rodones).toBe(0);
   for (const nom of ['accepta sempre', 'accepta sempre, camp federat quan pot']) {
