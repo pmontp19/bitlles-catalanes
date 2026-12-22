@@ -17,6 +17,10 @@ import { clubIcon } from './game/art';
 import { comptaPartida, descarta, esIOS, ICONA_COMPARTIR, iniciaInstallacio, installa, potInstallar, tocaProposar } from './installa';
 import { dailyDate, dailyPlan, minutsFinsDema, netejaAlies, ordinal, type TiradaEnviada } from './game/diaria';
 import {
+  ambLlancament, ambMa, ambTirada, intentKey, llegeixAcabada, llegeixIntent, nouIntent, partidaDe, repeteix,
+  type DiariaGuardada, type Intent,
+} from './game/intent';
+import {
   ALL_BITLLOTS, BITLLOTS, newPartida, partidaScore, planFromSeed, pushResult, rondaOf, scoreTirada, shareText, tiradaOver,
   TOTAL_TIRADES, type BitllotKind, type DailyPlan, type Partida, type TiradaResult,
 } from './game/rules';
@@ -499,10 +503,16 @@ function startPartida(mode: 'partida' | 'campanya' | 'daily', plan?: DailyPlan) 
 }
 
 // ---------- Plantada del dia: un intent per dia i rànquing ----------
-type DiariaGuardada = { partida: Partida; log: TiradaEnviada[]; enviada?: boolean; rank?: number; count?: number };
 const diariaKey = (date: string) => `diaria:${date}`;
 function diariaGuardada(date: string): DiariaGuardada | null {
-  try { return JSON.parse(store.get(diariaKey(date)) ?? 'null'); } catch { return null; }
+  return llegeixAcabada(store.get(diariaKey(date)));
+}
+/** Intent en curs de la plantada del dia: es desa a cada pas per poder-lo reprendre. */
+let intent: Intent | null = null;
+function apunta(canvi: (i: Intent) => Intent) {
+  if (S.mode !== 'daily' || !intent) return;
+  intent = canvi(intent);
+  store.set(intentKey(intent.date), JSON.stringify(intent));
 }
 function jugador(): string {
   let id = store.get('jugador');
@@ -524,10 +534,45 @@ async function startDaily() {
     const r = await fetch('/api/daily');
     if (r.ok) { const j = (await r.json()) as { date: string }; date = j.date; }
   } catch { /* sense xarxa: data local */ }
+  if (!document.getElementById('menu-actions')) return; // ja s'ha obert (doble toc) o s'ha triat una altra cosa
   S.dailyDate = date;
   const ja = diariaGuardada(date);
   if (ja) { S.mode = 'daily'; S.partida = ja.partida; S.log = ja.log; return showActa(ja); }
-  startPartida('daily', dailyPlan(date));
+  reprenDiaria(llegeixIntent(store.get(intentKey(date)), date) ?? nouIntent(date));
+}
+
+/** Comença l'intent del dia o el reprèn on era, també a mitja tirada. */
+function reprenDiaria(i: Intent) {
+  intent = i;
+  S.mode = 'daily';
+  S.plan = dailyPlan(i.date);
+  S.log = [...i.log];
+  S.partida = partidaDe(i.date, i.log);
+  S.tirada = i.log.length;
+  S.ghost = null;
+  hud.goal.hidden = true;
+  hud.rack.classList.remove('point');
+  if (S.tirada >= TOTAL_TIRADES) { hud.root.hidden = true; return endPartida(); }
+  if (!i.hand) return chooseBench();
+  S.hand = [...i.hand];
+  closeCard();
+  startTirada();
+  if (!i.inputs.length) return;
+  // Els bitllots ja llançats no es repeteixen: es tornen a simular i la tirada continua.
+  repeteix(field, i);
+  for (const k of i.used) scene.addClub(BITLLOTS[S.hand[k]].color);
+  S.used = [...i.used];
+  S.inputs = [...i.inputs];
+  S.phase = 'flight';
+  S.clubWasAir = false;
+  swipe.enabled = false;
+  hud.hint.hidden = true;
+  scene.showHand(null);
+  S.lastPinPos = field.pinStates().map((p) => (p ? { x: p.x, y: p.y, z: p.z } : null));
+  scene.sync(field.pinStates(), field.clubStates(), S.pubilla, field.down(), S.t, false);
+  renderRack();
+  renderPins();
+  tiradaSettled();
 }
 
 /** Demana l'àlies (un sol cop) i envia la partida al rànquing. */
@@ -595,6 +640,7 @@ function chooseBench(fet?: (banqueta: BitllotKind) => void) {
     unlockAudio();
     const bench = b.dataset.k as BitllotKind;
     S.hand = ALL_BITLLOTS.filter((k) => k !== bench);
+    apunta((i) => ambMa(i, S.hand));
     closeCard();
     if (fet) fet(bench);
     else startTirada();
@@ -621,6 +667,7 @@ function tiradaSettled() {
   const r = scoreTirada(down, S.pubilla, S.used.length, S.partida.nextMultiplier);
   S.partida = pushResult(S.partida, r);
   S.log.push({ down: [...down], used: S.used.length });
+  apunta((i) => ambTirada(i, S.log[S.log.length - 1]));
   S.phase = 'result';
   showResult(r);
   if (S.mode === 'duel') return duel.anota(r);
@@ -846,6 +893,7 @@ swipe.onRelease = (input) => {
   unlockAudio();
   const spec = BITLLOTS[S.hand[S.selected]];
   marcaTrajectoria();
+  apunta((i) => ambLlancament(i, S.selected, input)); // abans de volar: recarregar no el repeteix
   field.throwClub(input, spec);
   llancament(input.power);
   scene.addClub(spec.color);
