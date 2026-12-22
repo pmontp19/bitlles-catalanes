@@ -283,7 +283,10 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 /* ---------- Dos jugadors ---------- */
 /* Al HUD, el marcador doble substitueix el total únic. */
 #hud:not(.duel) .duel-score, #hud.duel .score { display: none; }
-.duel-score { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; width: 116px; padding: 4px; border-radius: 12px; background: var(--glass); color: var(--hud-ink); }
+#hud.duel .top { gap: 8px; }
+#hud.duel .chips { gap: 4px; white-space: nowrap; }
+#hud.duel .so { width: 32px; }
+.duel-score { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; width: 104px; padding: 4px; border-radius: 12px; background: var(--glass); color: var(--hud-ink); }
 .duel-score div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 2px 6px; border-radius: 8px; }
 .duel-score div.torn { background: var(--hud-ink); color: #f7f5f0; }
 .duel-score span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; }
