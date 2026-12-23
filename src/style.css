@@ -203,12 +203,11 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .mid { text-align: center; display: grid; gap: 6px; justify-items: center; }
 .tirada { font-size: 13px; font-weight: 700; color: var(--hud-ink); background: var(--glass); padding: 4px 10px; border-radius: 99px; }
 .chips { display: flex; gap: 6px; align-items: center; }
-.so { display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border: 0; border-radius: 99px; background: var(--glass); color: var(--hud-ink); cursor: pointer; pointer-events: auto; }
-.so svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.so path:first-child { stroke: none; }
-.so .creu, .so.mut .ones { display: none; }
-.so.mut .creu { display: inline; }
-.so:focus-visible { outline: 3px solid var(--gold); }
+.pausa { position: relative; display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border: 0; border-radius: 99px; background: var(--glass); color: var(--hud-ink); cursor: pointer; pointer-events: auto; }
+.pausa::after { content: ''; position: absolute; inset: -6px -4px; }
+.pausa svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3.5; stroke-linecap: round; }
+.pausa:disabled { opacity: .4; cursor: default; }
+.pausa:focus-visible { outline: 3px solid var(--gold); }
 .chip { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 99px; background: var(--hud-ink); color: #f7f5f0; }
 .chip.gold { background: var(--gold); color: var(--hud-ink); }
 .pins { display: grid; grid-template-columns: repeat(3, 10px); gap: 4px 5px; background: rgba(26, 34, 30, .76); padding: 7px 9px; border-radius: 12px; }
@@ -285,7 +284,7 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 #hud:not(.duel) .duel-score, #hud.duel .score { display: none; }
 #hud.duel .top { gap: 8px; }
 #hud.duel .chips { gap: 4px; white-space: nowrap; }
-#hud.duel .so { width: 32px; }
+#hud.duel .pausa { width: 32px; }
 .duel-score { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; width: 104px; padding: 4px; border-radius: 12px; background: var(--glass); color: var(--hud-ink); }
 .duel-score div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 2px 6px; border-radius: 8px; }
 .duel-score div.torn { background: var(--hud-ink); color: #f7f5f0; }

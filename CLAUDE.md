@@ -71,6 +71,8 @@ Mecàniques afegides (no són del reglament): pubilla (bitlla d'or ×2), bitllot
 
 El HUD de joc (marcador, bitlles, bastidor, objectiu, resultat, transportador) és net i pla, sense materials. L'esqueumorfisme és per a la resta: cada targeta és un material (`card(html, botons, variant)`): `board` (rètol de fusta, menú), `note` (nota clavada, lliçons), `book` (llibret), `acta` (full de partida), `paper`. Botons: `.btn` (placa de fusta), `.btn.primary` (placa esmaltada verda), `.btn.flat` (enllaç). Resultats amb `.stamp` (segell de tinta). Textures només amb CSS/SVG; res d'imatges.
 
+La pausa (`targetaPausa` a `main.ts`: continua, so, surt) només s'obre mentre s'apunta. La campanya no hi té sortida, per no esquivar l'aposta.
+
 ## Feedback del gest
 
 Mentre arrossegues: bitllot a la mà (escena superposada sense profunditat de camp, mida fixa a pantalla), guia de punts amb la baixada del vol i la lliscada (amb l'efecte, sense el vent), anelles a les bitlles que tocaria, traç i indicador de força (`gest-fx.ts`) i vibració per esglaons. En llançar, la guia queda atenuada per comparar-la amb la traça real. La guia és orientativa: la física mana.
