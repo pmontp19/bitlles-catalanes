@@ -60,8 +60,8 @@ export function parcVilanova(root: T.Group, fusta: MapesPbr, taulons: T.Texture,
   const px0 = -15, px1 = 25, z0 = -10.2, z1 = -21.6;
   formigo.push(caixa((px0 + px1) / 2, .02, (z0 + z1) / 2, px1 - px0, .12, z0 - z1));
   formigo.push(caixa((px0 + px1) / 2, .06, z0 + .1, px1 - px0, .16, .2), caixa((px0 + px1) / 2, .06, z1 - .1, px1 - px0, .16, .2));
-  for (let x = px0 + 5; x < px1; x += 5) pinta(caixa(x, .0805, (z0 + z1) / 2, .012, .002, z0 - z1), 0x55565a);
-  for (let z = z1 + 3.8; z < z0 - 1; z += 3.8) pinta(caixa((px0 + px1) / 2, .0805, z, px1 - px0, .002, .012), 0x55565a);
+  for (let x = px0 + 5; x < px1; x += 5) pinta(caixa(x, .081, (z0 + z1) / 2, .012, .008, z0 - z1), 0x55565a);
+  for (let z = z1 + 3.8; z < z0 - 1; z += 3.8) pinta(caixa((px0 + px1) / 2, .081, z, px1 - px0, .008, .012), 0x55565a);
   // Voreres i bancs d'obra de la zona de jocs.
   for (const [x, z, g] of [[2.8, -25.8, .06], [10.9, -26, -.05], [17.2, -26.2, .1], [22.5, -25, -.1]]) {
     const b = mergeGeometries([caixa(0, .42, 0, 2, .11, .5), caixa(0, .2, 0, 1.15, .36, .42), caixa(-.35, .62, -.2, 1.2, .42, .1)])!;
@@ -105,8 +105,20 @@ export function parcVilanova(root: T.Group, fusta: MapesPbr, taulons: T.Texture,
   pinta(caixa(xx, .06, xz, 2.4, .14, 5.1), 0x1c1b1b);
   pinta(caixa(xx, 2.6, xz, 2.72, .1, 5.42), 0x232324);
   for (const z of [xz - 2.61, xz + 2.61]) pinta(caixa(xx + 1.25, 1.32, z, .05, 2.5, .05), 0x262423);
-  pinta(caixa(xx + .1, 2.88, xz + .4, .62, .5, .6), 0xb9bdbd);
-  pinta(new T.CylinderGeometry(.16, .16, .4, 14).rotateZ(Math.PI / 2).translate(xx + .5, 2.9, xz + .4), 0x5f6466);
+  // Extractor de la cuina: caixa de xapa sobre dos perfils, reixa de lamel·les i colze cap a la coberta.
+  const ex = xx + .05, ez = xz - .15, ey = 2.98;
+  metall.push(caixa(ex, ey, ez, .56, .5, .62));
+  for (const z of [-.24, .24]) pinta(caixa(ex, 2.69, ez + z, .7, .08, .05), 0x3a3d3f);
+  for (const y of [-.25, .25]) metall.push(caixa(ex, ey + y, ez, .6, .025, .66));
+  for (const x of [-.28, .28]) for (const z of [-.31, .31]) metall.push(caixa(ex + x, ey, ez + z, .035, .5, .035));
+  for (const s of [-1, 1]) {
+    pinta(caixa(ex, ey, ez + s * .311, .44, .38, .004), 0x17191a);
+    for (let k = 0; k < 8; k++) metall.push(new T.BoxGeometry(.44, .042, .006).rotateX(s * .7).translate(ex, ey - .165 + k * .047, ez + s * .324));
+  }
+  metall.push(new T.TorusGeometry(.2, .125, 14, 14, Math.PI / 2).translate(ex + .36, ey - .13, ez));
+  metall.push(new T.CylinderGeometry(.125, .125, .1, 20).rotateZ(Math.PI / 2).translate(ex + .32, ey + .07, ez));
+  metall.push(new T.CylinderGeometry(.125, .125, .2, 20).translate(ex + .56, ey - .22, ez));
+  for (const [x, y, gir] of [[.29, .07, 1], [.365, .07, 1], [.56, -.13, 0], [.56, -.31, 0]]) metall.push(new T.CylinderGeometry(.145, .145, .018, 20).rotateZ(gir * Math.PI / 2).translate(ex + x, ey + y, ez));
   // Porta i finestra fosques, amb la pintura menjada pel sol.
   pinta(caixa(xx + 1.262, 1.22, xz - 1.95, .02, 2.05, 1), 0x4a3029);
   pinta(caixa(xx + 1.262, 1.5, xz - .75, .02, 1.45, 1), 0x33251f);
