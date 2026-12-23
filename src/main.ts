@@ -41,16 +41,6 @@ const store = {
   set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* sense emmagatzematge */ } },
 };
 
-// ---------- So ----------
-const botoSo = $<HTMLButtonElement>('so');
-function pintaSo() {
-  botoSo.classList.toggle('mut', silenciat());
-  botoSo.setAttribute('aria-pressed', String(silenciat()));
-}
-botoSo.addEventListener('pointerdown', (e) => e.stopPropagation()); // que no compti com a tirada
-botoSo.addEventListener('click', () => { unlockAudio(); commutaSo(); pintaSo(); });
-pintaSo();
-
 // ---------- Estat ----------
 type Mode = 'tutorial' | 'partida' | 'campanya' | 'daily' | 'regles' | 'duel';
 type Phase = 'menu' | 'card' | 'aim' | 'flight' | 'result' | 'end';
@@ -182,9 +172,15 @@ function triaTemps() {
 }
 
 // ---------- Menú ----------
+const etiquetaSo = () => (silenciat() ? 'So: silenciat' : 'So: activat');
+
 function menu() {
   S.phase = 'menu';
   hud.root.hidden = true;
+  // Restes d'una lliçó deixada a mitges.
+  S.ghost = null;
+  hud.goal.hidden = true;
+  hud.rack.classList.remove('point');
   const done = store.get('tutorial-fet') === '1';
   const regles = store.get('regles-fet') === '1';
   const best = Number(store.get('millor') ?? 0);
@@ -211,11 +207,38 @@ function menu() {
     items.push({ label: 'Campanya de Vilanova', sub: 'Temporada ' + temporadaDe(camp.jornada) + ' · jornada ' + diaDe(camp.jornada) + '/' + TEMPORADA, onClick: jornada });
   }
   if (canviaTemps) items.push({label:'Hora i temps',sub:hores[condicions.hora]+' · '+cels[condicions.temps],onClick:triaTemps});
-  items.push({ label: silenciat() ? 'So: silenciat' : 'So: activat', flat: true, onClick: () => { commutaSo(); pintaSo(); menu(); } });
+  items.push({ label: etiquetaSo(), flat: true, onClick: () => { commutaSo(); menu(); } });
   for (const b of items) actions.appendChild(button(b));
   if (potInstallar() && Number(store.get('partides') ?? 0) >= 1) {
     actions.appendChild(button({ label: 'Instal·la Bitlla!', sub: 'Pantalla completa i sense connexió', flat: true, onClick: () => void proposaInstallar(menu) }));
   }
+}
+
+// ---------- Pausa ----------
+const botoPausa = $<HTMLButtonElement>('pausa');
+botoPausa.addEventListener('pointerdown', (e) => e.stopPropagation()); // que no compti com a tirada
+botoPausa.addEventListener('click', pausa);
+
+/** Només mentre s'apunta: durant el vol i el resultat hi ha temporitzadors que canvien de pantalla. */
+function pausa() {
+  if (S.phase !== 'aim') return;
+  targetaPausa();
+}
+
+function targetaPausa() {
+  const sortir: Partial<Record<Mode, string>> = {
+    partida: 'Perdràs aquesta partida',
+    duel: 'Perdreu aquesta partida',
+    daily: 'La pots reprendre avui mateix',
+    tutorial: 'Hauràs de repetir la lliçó',
+  };
+  // La campanya no es pot deixar a mitges: sortir-ne serviria per esquivar l'aposta.
+  const sub = sortir[S.mode];
+  card(`<h2>Pausa</h2>${sub ? '' : '<p class="small">Acaba les tres tirades de la jornada per tornar al menú.</p>'}`, [
+    { label: 'Continua', primary: true, onClick: () => { closeCard(); toAim(); } },
+    { label: etiquetaSo(), onClick: () => { commutaSo(); targetaPausa(); } },
+    ...(sub ? [{ label: 'Surt al menú', sub, onClick: menu }] : []),
+  ]);
 }
 
 // ---------- Instal·lació com a app ----------
@@ -566,6 +589,7 @@ function reprenDiaria(i: Intent) {
   S.phase = 'flight';
   S.clubWasAir = false;
   swipe.enabled = false;
+  botoPausa.disabled = true;
   hud.hint.hidden = true;
   scene.showHand(null);
   S.lastPinPos = field.pinStates().map((p) => (p ? { x: p.x, y: p.y, z: p.z } : null));
@@ -809,6 +833,7 @@ function plant(distance: number, present: boolean[], wind: number) {
 function toAim() {
   S.phase = 'aim';
   swipe.enabled = true;
+  botoPausa.disabled = false;
   const next = S.hand.findIndex((_, i) => !S.used.includes(i));
   if (S.used.includes(S.selected) || S.selected < 0) S.selected = next;
   hud.hint.textContent = 'Arrossega cap amunt i deixa anar';
@@ -907,6 +932,7 @@ swipe.onRelease = (input) => {
   tensio = new Tentineig();
   S.clubWasAir = true;
   swipe.enabled = false;
+  botoPausa.disabled = true;
   // La guia queda atenuada durant el vol per comparar-la amb la traça real.
   if (gest.pred) scene.showGuide({ vol: gest.pred.vol, terra: gest.pred.terra, zona: gest.pred.zona, toca: gest.toca }, true);
   scene.showHand(null);
