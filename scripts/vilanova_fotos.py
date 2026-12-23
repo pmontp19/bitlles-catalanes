@@ -267,17 +267,6 @@ def retall(n, x0, y0, x1, y1, W, nom, esvaeix=.0, cupula=False):
     col = (img - (1 - a[..., None]) * cel) / np.maximum(a[..., None], .12)
     col = np.clip(col, 0, 1)
     col[..., 0] = np.minimum(col[..., 0], col[..., 1:].mean(2) * .86)  # Cap fulla no és blava.
-    # Escampem el color cap enfora perquè els mipmaps no hi posin una vora blava.
-    ferm = nd.minimum_filter(a, 7) > .9
-    pes = ferm.astype(np.float32)
-    suma, tot = col * pes[..., None], pes.copy()
-    for s in (1.5, 4, 12, 40):
-        d = nd.gaussian_filter(pes, s)
-        q = np.dstack([nd.gaussian_filter(col[..., c] * pes, s) for c in range(3)])
-        buit = tot < .01
-        suma[buit] = (q / np.maximum(d[..., None], 1e-4))[buit]
-        tot[buit & (d > 1e-3)] = 1
-    col = np.where(ferm[..., None], col, suma)
     vora = np.ones(w, np.float32)
     if esvaeix:
         k = int(w * esvaeix)
@@ -293,6 +282,28 @@ def retall(n, x0, y0, x1, y1, W, nom, esvaeix=.0, cupula=False):
         sil = h * (.02 + .30 * np.abs(x - .25) ** 2.2) + 26 * nd.gaussian_filter1d(rng.standard_normal(w), 7) * 1.6 + 10 * nd.gaussian_filter1d(rng.standard_normal(w), 2) + 14
         soroll = nd.gaussian_filter(rng.standard_normal((h, w)), 1.6) * 16
         a = a * np.clip((np.arange(h)[:, None] - sil[None] + soroll) / 2 + .5, 0, 1)
+    # Una sola capçada: sense trossos solts ni forats, on el retall només deixava taques de cel.
+    marge = np.pad(nd.gaussian_filter(a, .7) > .62, ((0, 1), (0, 0)), constant_values=True)
+    ple = nd.binary_fill_holes(nd.binary_opening(marge, iterations=2))[:-1]
+    ple[:4] = ple[:, :3] = ple[:, -3:] = False
+    et, n_et = nd.label(ple)
+    ple = et == 1 + np.argmax(nd.sum(ple, et, range(1, n_et + 1)))
+    # Color fiable: cap endins i sense blau. A la resta hi reflectim les fulles del costat, que són nítides.
+    ferm = nd.binary_erosion(ple, iterations=2) & (nd.minimum_filter(a, 3) > .97) & (nd.gaussian_filter(blau, 1.2) < .02)
+    ferm = nd.binary_opening(ferm, iterations=2)
+    yy, xx = np.mgrid[:h, :w]
+    ny, nx = nd.distance_transform_edt(~ferm, return_distances=False, return_indices=True)
+    ry, rx = np.clip(2 * ny - yy, 0, h - 1), np.clip(2 * nx - xx, 0, w - 1)
+    col = col[ny[ry, rx], nx[ry, rx]]
+    # Vora de fulles: la distància al contorn, trencada per la llum de les fulles i brots de dues mides.
+    dist = nd.distance_transform_edt(ple) - nd.distance_transform_edt(~ple)
+    llum = col.mean(2)
+    fulla = llum - nd.gaussian_filter(llum, 3)
+    brots = sum(k * z / z.std() for k, z in ((1.5, nd.gaussian_filter(rng.standard_normal((h, w)), .8)), (1.6, nd.gaussian_filter(rng.standard_normal((h, w)), 2.4))))
+    dist = dist - 2 + brots + 1.2 * fulla / fulla.std()
+    a = np.clip(dist / 1.4 + .5, 0, 1)
+    et, n_et = nd.label(a > .3)
+    a = a * (et == 1 + np.argmax(nd.sum(a, et, range(1, n_et + 1))))
     a[:2] = 0
     a[:, :2] = a[:, -2:] = 0
     H = round(W * h / w)

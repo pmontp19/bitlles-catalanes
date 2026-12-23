@@ -339,7 +339,8 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
     .lineTo(-PW / 2, -PH / 2 + pr).quadraticCurveTo(-PW / 2, -PH / 2, -PW / 2 + pr, -PH / 2);
   const gCara = new THREE.ShapeGeometry(placa, 6), up = gCara.attributes;
   for (let i = 0; i < up.uv.count; i++) up.uv.setXY(i, .5 + up.position.getX(i) / PW * .992, .5 + up.position.getY(i) / PH * .99);
-  const gDors = uneix([new THREE.ExtrudeGeometry(placa, { depth: .022, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -.0225),
+  const gDors = uneix([new THREE.ExtrudeGeometry(placa, { depth: .022, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -.028), // 6 mm darrere la cara: més a prop, de lluny es barallen.
+   
     ...[-.13, .13].map((x) => new THREE.BoxGeometry(.03, .42, .02).translate(x, 0, -.032)), new THREE.BoxGeometry(.28, .028, .02).translate(0, .02, -.04)]);
   projectors.forEach(([x, z], i) => {
     const g = new THREE.Group();

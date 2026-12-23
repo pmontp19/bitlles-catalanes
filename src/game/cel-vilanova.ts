@@ -48,7 +48,9 @@ export function atmosfera(
       side: T.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 direccio;
-      void main(){ direccio = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+      void main(){ direccio = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+        // Sempre al fons de tot: si no, l'esfera talla els arbres que queden a més de 65 m.
+        gl_Position.z = gl_Position.w * .999999; }`,
       fragmentShader: `varying vec3 direccio;
       uniform vec3 baix, alt, sol, tint;
       uniform float sere, cobertura, rellotge, llumDia, sonda, vel;

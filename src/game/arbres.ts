@@ -75,7 +75,7 @@ function melia(llavor: number, nivells: number) {
     } else if (r() < .10) {
       // Penjoll de fulles seques.
       for (let k = 0; k < 4; k++) {
-        const b = d.pos.length / 3, c = fulla[Math.floor(r() * 3)], x = fi.x + (r() - .5) * .12, y = fi.y - r() * .16, z = fi.z + (r() - .5) * .12, a = r() * 6.28, s = .035 + r() * .03;
+        const b = d.pos.length / 3, c = fulla[Math.floor(r() * 3)], x = fi.x + (r() - .5) * .03, y = fi.y - k * .035, z = fi.z + (r() - .5) * .03, a = r() * 6.28, s = .035 + r() * .03;
         d.pos.push(x, y, z, x + Math.cos(a) * s, y - s * 1.1, z + Math.sin(a) * s, x - Math.cos(a) * s * .5, y - s * 2, z);
         for (let q = 0; q < 3; q++) { d.nor.push(Math.sin(a), .4, -Math.cos(a)); d.uv.push(.5, .5); d.col.push(c.r * 3, c.g * 3, c.b * 3); }
         d.ind.push(b, b + 1, b + 2, b, b + 2, b + 1);
@@ -143,6 +143,8 @@ function decorat(root: T.Object3D, map: T.Texture, llocs: Lloc[], ordre: number)
     g.setAttribute('color', new T.Float32BufferAttribute(Array.from({ length: 4 }, () => [to * calid * .94, to, to * .92]).flat(), 3));
     return g.rotateY(Math.atan2(1 - x, 2 - z)).translate(x, 0, z);
   });
+  // Sense repetir: la base opaca de la foto treia una ratlla per dalt de cada arbre.
+  map.wrapS = map.wrapT = T.ClampToEdgeWrapping;
   const m = new T.Mesh(mergeGeometries(geos), materialFoto(map, true));
   m.renderOrder = ordre;
   root.add(m);
