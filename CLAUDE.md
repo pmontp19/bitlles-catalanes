@@ -23,8 +23,13 @@ src/game/campanya.ts   Campanya de Vilanova: regles pures (temporada, encàrrecs
 src/game/input.ts      Gest (pantalla) → ThrowInput {aim, power, spin}. Funció pura `gestureToInput`.
 src/game/gest-fx.ts    Feedback del gest en una capa 2D: traç del dit pel color de la zona (curt/bé/llarg), indicador de força amb la franja bona, fletxa d'efecte.
 src/game/scene.ts      Render three.js de base (materials simples). Només llegeix estats; mai decideix regles. Exposa ganxos que el realisme omple.
-src/game/look-realisme.ts  Estètica realista: HDR, PBR, fons fotogràfic, còdols, pols, ombres de contacte, profunditat de camp.
+src/game/look-realisme.ts  Estètica realista: munta materials PBR, fons fotogràfic, còdols, pols i el postprocessat.
                        Escenaris a `ESCENARIS` (foto 360°, sol, terra, línies, pintura).
+src/game/postproces.ts  Cadena de `alta`: oclusió, ombres de contacte, calitja i reflexos del terra moll, antialiàsing temporal amb reescalat, desenfocament de moviment, profunditat de camp, bloom i corba final.
+src/game/materials-pbr.ts  Pedaços dels shaders de three: corba de càmera (AgX, la mateixa a `alta`, `baixa` i el bitllot a la mà), ombres amb penombra, relleu triplanar (`detall`), basses, màscara `reactiu`.
+src/game/sonda.ts      Sonda de llum HDR: fotografia el cel i la pista quan canvien l'hora o el temps, i il·lumina tota l'escena.
+src/game/resolucio.ts  Tria la resolució interna segons els ms per fotograma. Pur, amb tests.
+src/game/cel-vilanova.ts  Cel, sol, boira, pluja, fanals i exposició per hora i temps.
 src/game/escenari-vilanova.ts  Decorat modelat de la pista de Vilanova (tanca, fanals, pèrgola, pistes veïnes).
 public/realisme/       Recursos CC0 (Poly Haven). Vegeu LLICENCIES.md abans d'afegir-ne.
 docs/referencies/      Fotos reals (Wikimedia Commons) amb autoria i llicència. Consulta-les abans de tocar formes o materials. No s'empaqueten.
@@ -48,7 +53,7 @@ Regla de dependències: `constants` ← `rules` ← `physics` ← `main`; `duel`
 
 Estètiques: una estètica és un mòdul que rep el `GameScene` i en canvia geometria visual (`pinGeo`, `clubGeo`, `decoratePin`), materials (`pinMatFor`, `clubMatFor`, `ringMat`), pista (`laneFor`), llum (`sun`, `hemi`, `scene.environment`), terra (`ground`), efectes (`onKnockDown`, `afterSync`, `tickers`) i postprocessat (`post`). El realisme es carrega sempre a l'arrencada (`import()` a `main.ts`); no hi ha cap altra estètica seleccionable. Mai toquis regles ni física des d'una estètica.
 
-Paràmetres d'URL: `?escenari=vilanova|parc` (per defecte vilanova), `?q=baixa` (sense postprocessat, ombres i còdols reduïts), `?fps` (comptador de rendiment per provar en mòbils reals), `?tutorial=N`. Només per a proves: `?proves` (no carrega el realisme).
+Paràmetres d'URL: `?escenari=vilanova|parc` (per defecte vilanova), `?q=baixa` (sense postprocessat, ombres i còdols reduïts), `?escala=N` (fixa la resolució interna; per defecte s'adapta sola), `?fps` (comptador de rendiment i escala, per provar en mòbils reals), `?tutorial=N`. Només per a proves: `?proves` (no carrega el realisme).
 
 ## Reglament (resum, FCBB 2010)
 
@@ -87,5 +92,6 @@ El servidor no es fia del client: rep `{down, used}` de cada tirada i recalcula 
 - Qualsevol canvi de física o del gest: `npm test` + `npm run sim`, i comprova que les bitlles plantades no cauen soles (test).
 - Qualsevol canvi visual o de flux: `npm run e2e` i mira les captures.
 - `window.__bitlla` exposa l'estat i l'escena (`scene()`) per a proves; amb la targeta del menú oberta pots moure la càmera per fer vistes generals.
-- Recursos visuals: llicència CC0 o pròpia, documentats a `public/realisme/LLICENCIES.md`. Pressupost actual del realisme: ~7,5 MB. Comprimeix (JPG/KTX2) abans d'afegir-ne.
+- Recursos visuals: llicència CC0 o pròpia, documentats a `public/realisme/LLICENCIES.md`. Mida actual del realisme: ~11 MB (el pressupost inicial era de ~7,5 MB). Comprimeix (JPG/KTX2) abans d'afegir-ne.
+- Render: tot objecte nou transparent o que es mou sense historial (pols, gotes, guies) ha de passar per `reactiu`, o deixarà rastre amb l'antialiàsing temporal. Les ombres només es redibuixen quan alguna cosa es mou (`actualitzaOmbres` a `scene.ts`). Mira sempre `alta` i `baixa`, de dia, de nit i amb pluja.
 - El rendiment real només es pot mesurar en mòbils: el contenidor fa servir render per programari.

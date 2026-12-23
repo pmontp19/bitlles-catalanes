@@ -1,14 +1,26 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export function parcVilanova(root: T.Group, cartell: T.Texture, fusta: T.Texture) {
-  const base = new T.Mesh(new T.PlaneGeometry(90, 90), new T.MeshStandardMaterial({ color: 0x716e43 }));
+import { detall } from './materials-pbr';
+
+export type MapesPbr = { map: T.Texture; normalMap: T.Texture; roughnessMap: T.Texture; aoMap: T.Texture };
+
+/** Peces de tub i xapa: van a la malla de metall galvanitzat. */
+const METALL = new Set([0x969b99, 0x999999, 0xa7a8a4, 0x93928d, 0x828580, 0x585854]);
+
+export function parcVilanova(root: T.Group, cartell: T.Texture, fusta: MapesPbr, herba: MapesPbr, galvanitzat: T.Material, baixa: boolean) {
+  for (const t of Object.values(herba)) t.repeat.set(90 / 2.5, 90 / 2.5);
+  // Sense el relleu, `?q=baixa` s'estalvia tres lectures de textura en mitja pantalla.
+  const base = new T.Mesh(new T.PlaneGeometry(90, 90), baixa ? new T.MeshStandardMaterial({ map: herba.map, color: 0xe6e0c4 })
+    : new T.MeshStandardMaterial({ ...herba, color: 0xe6e0c4, normalScale: new T.Vector2(1.3, 1.3) }));
+  base.receiveShadow = !baixa;
   base.rotation.x = -Math.PI / 2;
   base.position.y = -0.018;
   root.add(base);
   // Agrupem les peces opaques estàtiques en una sola malla.
-  const parts: T.BufferGeometry[] = [];
+  const parts: T.BufferGeometry[] = [], metalls: T.BufferGeometry[] = [];
   function afegeix(g: T.BufferGeometry, color: number) {
+    if (METALL.has(color)) { metalls.push(g); return; }
     const rgb = new T.Color(color);
     const attr = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3);
     for (let i = 0; i < attr.count; i++) attr.setXYZ(i, rgb.r, rgb.g, rgb.b);
@@ -25,7 +37,7 @@ export function parcVilanova(root: T.Group, cartell: T.Texture, fusta: T.Texture
     } else afegeix(g, color);
   }
   function tub(a: T.Vector3, b: T.Vector3, radi: number, color: number) {
-    const g = new T.CylinderGeometry(radi, radi, a.distanceTo(b), 7);
+    const g = new T.CylinderGeometry(radi, radi, a.distanceTo(b), 10);
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
     const m = a.clone().lerp(b, 0.5);
     afegeix(g.translate(m.x, m.y, m.z), color);
@@ -56,11 +68,11 @@ export function parcVilanova(root: T.Group, cartell: T.Texture, fusta: T.Texture
   caixa(-8.98, 0.77, -2, 0.42, 0.084, 3.73, 0x30271e);
   const finestres = new T.Mesh(
     mergeGeometries(taulons),
-    new T.MeshStandardMaterial({ map: fusta, color: 0xbb7550, roughness: 0.72 }),
+    new T.MeshStandardMaterial({ ...fusta, color: 0xc98a64, roughness: 0.85 }),
   );
   finestres.castShadow = finestres.receiveShadow = true;
   root.add(finestres);
-  const signe = new T.Mesh(new T.PlaneGeometry(4.5, 0.48), new T.MeshStandardMaterial({ map: cartell }));
+  const signe = new T.Mesh(new T.PlaneGeometry(4.5, 0.48), detall(new T.MeshStandardMaterial({ map: cartell, roughness: .5 }), 'pintura', 1.3, .2, .45, .25));
   signe.rotation.y = Math.PI / 2;
   signe.position.set(-9.03, 2.36, -2);
   root.add(signe);
@@ -84,7 +96,10 @@ export function parcVilanova(root: T.Group, cartell: T.Texture, fusta: T.Texture
     for (let j = 0; j < 5; j++) caixa(x, 0.44, -6.45 + j * 0.084, 2.7, 0.056, 0.073, 0x756050);
     for (const d of [-1, 1]) caixa(x + d, 0.22, -6.3, 0.09, 0.44, 0.38, 0x333733);
   }
-  const parc = new T.Mesh(mergeGeometries(parts), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }));
-  parc.castShadow = parc.receiveShadow = true;
-  root.add(parc);
+  const parc = new T.Mesh(mergeGeometries(parts), detall(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }), 'pintura', 2.3, .4, .5, .4));
+  const tubs = new T.Mesh(mergeGeometries(metalls), galvanitzat);
+  for (const m of [parc, tubs]) {
+    m.castShadow = m.receiveShadow = true;
+    root.add(m);
+  }
 }

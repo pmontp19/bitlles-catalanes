@@ -4,11 +4,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import entornUrl from '../../models/entorn.glb?url';
-import { parcVilanova } from './parc-vilanova';
+import { detall } from './materials-pbr';
+import { parcVilanova, type MapesPbr } from './parc-vilanova';
 import { PIN_LAYOUT } from './constants';
 
 type Ctx = {
-  fusta: THREE.Texture;
+  fusta: MapesPbr;
+  herba: MapesPbr;
   pinGeo: THREE.BufferGeometry;
   pinMat: THREE.Material;
   ringMat: THREE.Material;
@@ -114,16 +116,17 @@ export async function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   const root = new THREE.Group();
   root.name = 'vilanova';
   scene.add(root);
-  const std = (color: number, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-  const green = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .64, metalness: .18 });
-  const galv = std(GALV, 0.49, 0.66);
+  // Tot el decorat és PBR amb normal i rugositat. La pintura és dielèctrica i el galvanitzat, metall de debò.
+  const pintat = (color: number, roughness = 0.55) => detall(new THREE.MeshStandardMaterial({ color, roughness }), 'pintura', 1.7, .3, .45, .3);
+  const green = detall(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 }), 'pintura', 2.4, .3, .5, .3);
+  const galv = detall(new THREE.MeshStandardMaterial({ color: GALV, roughness: .46, metalness: .92 }), 'galvanitzat', 1.9, .1, .3, .2);
   const shadowy = <T extends THREE.Object3D>(o: T) => { o.castShadow = true; o.receiveShadow = true; return o; };
 
   // ---- Camp: x de -7 a 7, z de -5,5 (fons) a 16 (darrere del tirador) ----
   const X0 = -7, X1 = 7, ZF = -5.5, ZB = 16;
   // Herba seca i verda al peu exterior de la tanca. Una sola crida de dibuix.
   const brins = new THREE.InstancedMesh(
-    mataHerba(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    mataHerba(), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .8 }),
     ctx.quality === 'alta' ? 195 : 85,
   );
   let llavor = 23;
@@ -189,29 +192,29 @@ export async function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   proteccio.position.z=ZF+.33;
   root.add(proteccio);
   for(const x of [-6.5,-3.25,3.25,6.5]){
-    const pal=shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.035,.044,1,10),std(0xf4d45a)));
+    const pal=shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.035,.044,1,16),pintat(0xf4d45a)));
     pal.position.set(x,.5,ZF+.32);
     root.add(pal);
   }
-  parcVilanova(root,textTexture([{text:'XURRERIA',font:'bold 104px Georgia, serif',color:'#e4b86e'}],1024,128,'#1b1715'),ctx.fusta);
+  parcVilanova(root,textTexture([{text:'XURRERIA',font:'bold 104px Georgia, serif',color:'#e4b86e'}],1024,128,'#1b1715'),ctx.fusta,ctx.herba,galv,ctx.quality==='baixa');
 
   // ---- Plaques numerades a la tanca del fons, una per pista ----
   const lanes = [-4.4, -2.2, 0, 2.2, 4.4];
-  const plates = new THREE.Mesh(geometry('Plaques'), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .53 }));
+  const plates = new THREE.Mesh(geometry('Plaques'), detall(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42 }), 'pintura', 3.4, .2, .45, .16));
   plates.position.z = ZF;
   root.add(shadowy(plates));
 
   // ---- Rètol "Bitlles Catalanes" penjat a la tanca ----
   const signTex = textTexture([{ text: ' B i t l l e s   C a t a l a n e s', font: 'bold 78px Georgia, serif', color: '#304238' }], 1280, 112, '#e1d8bc');
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.34, .215), new THREE.MeshStandardMaterial({ map: signTex, roughness: .84 }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.34, .215), detall(new THREE.MeshStandardMaterial({ map: signTex, roughness: .7 }), 'pintura', 2.6, .3, .4, .22));
   sign.position.set(2.2, .4, ZF + .49);
   root.add(sign);
 
   // ---- Fanals galvanitzats dins del camp, amb dos projectors ----
-  const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 8, 16);
+  const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 8, 24);
   const lampGeo = new THREE.BoxGeometry(0.42, 0.28, 0.16);
-  const lampMat = std(0x3c3f42, 0.4, 0.6);
-  const focus=std(0xd0cdc0);
+  const lampMat = pintat(0x3c3f42, 0.45);
+  const focus=new THREE.MeshStandardMaterial({color:0xd0cdc0,roughness:.12});
   for (const [x, z, desti] of projectors) {
     const pole = shadowy(new THREE.Mesh(poleGeo, galv));
     pole.position.set(x, 4, z);
@@ -233,9 +236,9 @@ export async function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   // ---- Pèrgola al fons, darrere la tanca ----
   const pergola = new THREE.Group();
   const pz = ZF - 2.35, plen = 18, pd = 3.6, ph = 3.7;
-  const dark = std(0x4a4d50, 0.5, 0.6);
+  const dark = pintat(0x4a4d50, 0.5);
   for (let x = -plen / 2; x <= plen / 2 + 0.01; x += 4.5) for (const z of [pz - pd / 2, pz + pd / 2]) {
-    const p = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.058,.058,ph,10), galv));
+    const p = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.058,.058,ph,16), galv));
     p.position.set(x, ph / 2, z);
     pergola.add(p);
   }
@@ -275,7 +278,7 @@ export async function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   if (ctx.quality === 'alta') { setOfPins(-4.4, true, blue, 37); setOfPins(4.4, false, yellow, 41); }
 
   // Cordills i barres blanques de les pistes del costat.
-  const string = std(0x3b3a36, 0.9);
+  const string = pintat(0x3b3a36, 0.9);
   for (const cx of lanes) {
     if (cx === 0) continue;
     for (const ex of [-1, 1]) {

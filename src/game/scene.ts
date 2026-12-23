@@ -32,8 +32,13 @@ export type CameraMode = 'aim' | 'follow' | 'pins';
 
 /** Postprocessat opcional (el defineix l'estètica). */
 export interface PostFX {
+  /** Resolució interna en ús (1 = la de la pantalla). */
+  readonly escala: number;
   resize(w: number, h: number, dpr: number): void;
-  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, focus: number, mode: CameraMode): void;
+  /** `mobils`: malles de bitlles i bitllots, per calcular-ne la velocitat. */
+  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, focus: number, mode: CameraMode, mobils: THREE.Mesh[]): void;
+  /** La càmera ha saltat: oblida els fotogrames anteriors. */
+  talla(): void;
 }
 
 export class GameScene {
@@ -62,6 +67,8 @@ export class GameScene {
   /** Coses que s'animen cada fotograma (partícules...). */
   tickers: ((dt: number) => void)[] = [];
   post: PostFX | null = null;
+  /** Cal refer el mapa d'ombres: alguna cosa que en fa s'ha mogut. Amb tot quiet (apuntant) es reaprofita. */
+  ombresBrutes = true;
   ground: THREE.Mesh;
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
@@ -83,6 +90,8 @@ export class GameScene {
   private pinRings: THREE.Mesh[] = [];
   // Bitllot a la mà: escena superposada (sense profunditat de camp) que segueix el dit.
   private overlay = new THREE.Scene();
+  private overlaySol = new THREE.DirectionalLight(0xfff2dd, 2.2);
+  private overlayCel = new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6);
   private hand: THREE.Mesh;
   private handOn = false;
   private handSpin = 0;
@@ -95,6 +104,8 @@ export class GameScene {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.info.autoReset = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera = new THREE.PerspectiveCamera(34, 1, 0.05, 100);
@@ -109,6 +120,8 @@ export class GameScene {
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 30 });
     sun.shadow.bias = -0.0004;
+    sun.shadow.autoUpdate = false;
+    this.llumsOmbra.push(sun);
     this.scene.add(hemi, sun, sun.target);
 
     const ground = (this.ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 1 })));
@@ -157,10 +170,8 @@ export class GameScene {
     }
     this.hand = new THREE.Mesh(this.clubGeo, this.pinMat);
     this.hand.visible = false;
-    this.overlay.add(this.hand, new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6));
-    const key = new THREE.DirectionalLight(0xfff2dd, 2.2);
-    key.position.set(-1, 2, 1);
-    this.overlay.add(key);
+    this.overlaySol.position.set(-1, 2, 1);
+    this.overlay.add(this.hand, this.overlayCel, this.overlaySol);
     this.setDistance(this.distance);
   }
 
@@ -170,6 +181,7 @@ export class GameScene {
     for (const l of this.lines) this.scene.remove(l);
     this.lines = this.laneFor(d);
     for (const l of this.lines) this.scene.add(l);
+    this.ombresBrutes = true;
   }
 
   private greyLane(d: number): THREE.Object3D[] {
@@ -201,6 +213,7 @@ export class GameScene {
     this.trailPts = [];
     this.trail.geometry.setDrawRange(0, 0);
     this.prevDown = present.map((p) => !p);
+    this.ombresBrutes = true;
     present.forEach((p, i) => {
       const g = new THREE.Group();
       const body = new THREE.Mesh(this.pinGeo, this.pinMatFor(i));
@@ -232,6 +245,7 @@ export class GameScene {
     m.castShadow = m.receiveShadow = true;
     this.scene.add(m);
     this.clubMeshes.push(m);
+    this.ombresBrutes = true;
     this.trailPts = [];
   }
 
@@ -240,14 +254,12 @@ export class GameScene {
     pins.forEach((s, i) => {
       const g = this.pinMeshes[i];
       if (!g || !s) return;
-      g.position.set(s.x, s.y, s.z);
-      g.quaternion.set(s.q.x, s.q.y, s.q.z, s.q.w);
+      this.mou(g, s);
     });
     clubs.forEach((s, i) => {
       const m = this.clubMeshes[i];
       if (!m) return;
-      m.position.set(s.x, s.y, s.z);
-      m.quaternion.set(s.q.x, s.q.y, s.q.z, s.q.w);
+      this.mou(m, s);
     });
     if (enViu) down.forEach((d, i) => {
       if (d && !this.prevDown[i] && pins[i]) this.onKnockDown(pins[i]!.x, pins[i]!.z);
@@ -273,6 +285,14 @@ export class GameScene {
       this.crown.position.set(ps.x, ps.y + 0.62 + Math.sin(t * 3) * 0.02, ps.z);
       this.crown.rotation.y = t;
     }
+  }
+
+  private mou(o: THREE.Object3D, s: BodyState) {
+    const { position: p, quaternion: q } = o;
+    if (Math.abs(p.x - s.x) + Math.abs(p.y - s.y) + Math.abs(p.z - s.z) + Math.abs(q.x - s.q.x) + Math.abs(q.y - s.q.y) + Math.abs(q.z - s.q.z) + Math.abs(q.w - s.q.w) < 1e-5) return;
+    p.set(s.x, s.y, s.z);
+    q.set(s.q.x, s.q.y, s.q.z, s.q.w);
+    this.ombresBrutes = true;
   }
 
   /** La durada de la traça depèn del rellotge, independentment dels fotogrames per segon. */
@@ -395,10 +415,41 @@ export class GameScene {
       this.camera.fov += (fov - this.camera.fov) * k;
       this.camera.updateProjectionMatrix();
     }
+    if (snap) this.post?.talla();
     this.camPos.lerp(pos, k);
     this.camLook.lerp(look, k);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+  }
+
+  /** Llums amb mapa d'ombres. L'estètica n'hi pot afegir (focus de nit). */
+  llumsOmbra: (THREE.DirectionalLight | THREE.SpotLight)[] = [];
+  private torn = 0;
+  private pendents = 0;
+
+  /**
+   * Refà els mapes d'ombres només si s'ha mogut alguna cosa, i un sol mapa per fotograma: amb diversos llums
+   * van per torns. Quan tot s'atura, encara fa la volta sencera perquè cap quedi enrere.
+   */
+  private actualitzaOmbres() {
+    const actius = this.llumsOmbra.filter((l) => l.visible && l.castShadow);
+    if (this.ombresBrutes) this.pendents = actius.length;
+    this.ombresBrutes = false;
+    if (!this.pendents) return;
+    this.pendents--;
+    const triat = actius[this.torn++ % actius.length];
+    triat.shadow.needsUpdate = true;
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** El que no forma part de l'entorn: bitlles en joc, guia i marques. No surt a la sonda de llum. */
+  efimers(): THREE.Object3D[] {
+    return [...this.pinMeshes, ...this.clubMeshes, ...this.pinRings, this.guide, this.landing, this.arc, this.trail, this.pubillaRing, this.crown];
+  }
+
+  /** Malles que es mouen amb la física. */
+  private mobils(): THREE.Mesh[] {
+    return [...this.pinMeshes.flatMap((g) => g.children as THREE.Mesh[]), ...this.clubMeshes];
   }
 
   /** Posició a pantalla (px) d'un punt del món, per al transportador de 45°. */
@@ -409,13 +460,22 @@ export class GameScene {
 
   render(dt = 0) {
     for (const t of this.tickers) t(dt);
+    this.renderer.info.reset();
+    this.actualitzaOmbres();
     if (this.post) {
       const focus = this.camera.position.distanceTo(new THREE.Vector3(0, 0.25, -0.08));
-      this.post.render(this.renderer, this.scene, this.camera, focus, this.mode);
+      this.post.render(this.renderer, this.scene, this.camera, focus, this.mode, this.mobils());
     } else this.renderer.render(this.scene, this.camera);
     if (this.handOn) {
       // El bitllot a la mà es dibuixa a sobre, nítid, amb la mateixa llum d'entorn.
       this.overlay.environment = this.scene.environment;
+      this.overlay.environmentIntensity = this.scene.environmentIntensity;
+      this.overlay.environmentRotation.copy(this.scene.environmentRotation);
+      this.overlaySol.color.copy(this.sun.color);
+      this.overlaySol.position.copy(this.sun.position).sub(this.sun.target.position);
+      // De nit el sol gairebé no hi és: deixem prou llum perquè el bitllot es llegeixi.
+      this.overlaySol.intensity = Math.max(.9, this.sun.intensity * this.sun.shadow.intensity);
+      this.overlayCel.intensity = Math.max(.45, this.hemi.intensity);
       this.hand.geometry = this.clubGeo;
       const auto = this.renderer.autoClear;
       this.renderer.autoClear = false;

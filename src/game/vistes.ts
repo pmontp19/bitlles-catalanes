@@ -50,7 +50,7 @@ export function vistes(scene: GameScene, start: string | null) {
   scene.hideTrail();
   setCamera(start && Object.hasOwn(views, start) ? start : 'hero');
   Object.assign(window, { __worldTaste: {
-    ready: Promise.resolve(), cameras: Object.keys(views), setCamera,
+    ready: Promise.resolve(), cameras: Object.keys(views), setCamera, escena: () => scene,
     setTimeScale(s: number) { scale = s; },
   } });
   let last = performance.now();
