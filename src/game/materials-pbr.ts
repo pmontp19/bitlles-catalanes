@@ -306,18 +306,3 @@ float basses( vec2 p ) {
   p += ( vec2( bSoroll( p * 1.3 + 3.1 ), bSoroll( p * 1.3 + 17.7 ) ) - .5 ) * 1.5; // Trenca la quadrícula.
   return smoothstep( .54, .66, bSoroll( p * vec2( .85, .6 ) + 7.3 ) * .7 + bSoroll( p * 2.6 ) * .22 + bSoroll( p * 9. ) * .08 );
 }`;
-
-/** Sauló que es mulla: `mullat` va de 0 (sec) a 1 (pluja). */
-export function terraMullat(m: THREE.MeshStandardMaterial, mullat: { value: number }) {
-  m.onBeforeCompile = (s) => {
-    s.uniforms.mullat = mullat;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vTerra;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvTerra = ( modelMatrix * vec4( transformed, 1. ) ).xz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vTerra; uniform float mullat; ${BASSES}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        float bassa = mullat > 0. ? basses( vTerra ) * mullat : 0.;
-        diffuseColor.rgb *= 1. - .5 * bassa;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, .05, bassa );')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( mix( normal, mat3( viewMatrix ) * vec3( 0., 1., 0. ), bassa * .97 ) );');
-  };
-}

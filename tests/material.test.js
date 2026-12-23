@@ -26,16 +26,3 @@ test('el GLB conserva els pivots de Rapier, les cotes, la veta i els colors', as
     expect(alpha).toBe(1);
   }
 });
-
-test('la tanca de Vilanova conserva els tres components i els colors de Blender', async () => {
-  const bytes = await readFile(new URL('../models/entorn.glb', import.meta.url));
-  const { scene } = await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer, '');
-  for (const name of ['Muntant', 'Passama', 'Plaques']) {
-    const { geometry } = scene.getObjectByName(name);
-    const { color, position } = geometry.attributes;
-    expect(position.count).toBeGreaterThan(0);
-    expect(color.count).toBe(position.count);
-    geometry.computeBoundingBox();
-    expect(geometry.boundingBox.isEmpty()).toBe(false);
-  }
-});

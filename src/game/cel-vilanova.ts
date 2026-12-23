@@ -1,6 +1,6 @@
 import * as T from 'three';
 import dia from '../../models/llum.json';
-import { llumFulles } from './arbres';
+import { llumFons } from './arbres';
 import { projectors } from './escenari-vilanova';
 import { reactiu } from './materials-pbr';
 import type { Clima } from './postproces';
@@ -8,10 +8,12 @@ import { creaSonda } from './sonda';
 import type { Ambient } from './temps';
 import type { GameScene } from './scene';
 
-// Referència de Blender del 15 de juliol (scripts/llum.py). El tir apunta al nord
-// de l'escena. A les 22 h el sol ja és sota l'horitzó i hi deixem llum de farciment.
+// Referència de Blender del 15 de juliol (scripts/llum.py), girada segons les fotos del camp: a la tarda el sol
+// ve de la dreta de qui tira. La tarda és la de les fotos, un dia de desembre: sol a 17 graus i ombres de 20 m.
+const gira = <L extends { dir: number[] }>(l: L): L => ({ ...l, dir: [-l.dir[0], l.dir[1], l.dir[2]] });
 const llum = {
-  ...dia,
+  mati: gira(dia.mati), migdia: gira(dia.migdia), vespre: gira(dia.vespre),
+  tarda: { ...dia.tarda, dir: [.93, .306, .2], sol: '#ffdfad', baix: '#dbe6ea', alt: '#4478b4', intensitat: 3.5 },
   nit: { baix: 0x293855, alt: 0x040d22, sol: 0xe0ecff, dir: [-0.42, 0.89, 0.16], intensitat: 0.38, difusa: .32 },
 };
 
@@ -22,6 +24,7 @@ export function atmosfera(
   baixa: boolean,
   panorama: T.Texture,
   clima: Clima,
+  ombraLlunyana: (sol: T.Vector3, forca: number) => void,
 ) {
   const { scene, sun, hemi } = gs;
   const fotografia = creaSonda(gs, baixa);
@@ -32,6 +35,7 @@ export function atmosfera(
     sol: { value: new T.Vector3() },
     tint: { value: new T.Color() },
     cobertura: { value: 0 },
+    sere: { value: 0 },
     rellotge: { value: 0 },
     llumDia: { value: 1 },
     sonda: { value: 0 },
@@ -47,7 +51,7 @@ export function atmosfera(
       void main(){ direccio = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
       fragmentShader: `varying vec3 direccio;
       uniform vec3 baix, alt, sol, tint;
-      uniform float cobertura, rellotge, llumDia, sonda, vel;
+      uniform float sere, cobertura, rellotge, llumDia, sonda, vel;
       uniform sampler2D mapa;
       void main(){
         vec3 d=normalize(direccio);
@@ -68,8 +72,10 @@ export function atmosfera(
         float nuvol=smoothstep(.22,.86,gris)*smoothstep(.0,.04,h);
         // La calitja il·lumina l'horitzó i rebaixa el blau del panorama.
         vec3 dia=mix(foto,vec3(.15+.80*gris),cobertura);
+        // Cel serè d'hivern, com el de les fotos: els núvols només hi queden insinuats.
+        dia=mix(mix(baix*vec3(.62,.80,.97),alt,smoothstep(0.,.55,h)),dia,max(cobertura,sere));
         float calitja=llumDia*(1.-cobertura)*(.10+.20*exp(-5.*h));
-        dia=mix(dia*baix,color,.14+.55*cobertura+calitja);
+        dia=mix(dia*mix(vec3(1.),baix,max(cobertura,sere)),color,.14+.55*cobertura+calitja);
         color=mix(dia,color,1.-smoothstep(.0,.06,h));
         color=mix(color,baix*(.56+.52*gris),cobertura*nuvol);
         // Disc solar de 0,53 graus. El vel lluminós s'acosta al blanc sense cremar els núvols.
@@ -124,12 +130,12 @@ export function atmosfera(
   gs.onKnockDown = (x, z) => {
     if (!gotes.visible) pols(x, z);
   };
-  const fanals = projectors.map(([x, z, desti]) => {
-    const llum = new T.SpotLight(0xffebc9, 0, 17, 0.73, 0.68, 2);
-    llum.position.set(x, 7.85, z);
-    llum.target.position.set(x * 0.65, 0, desti);
+  const fanals = projectors.map(([x, z, desti], i) => {
+    const llum = new T.SpotLight(0xffebc9, 0, 19, 0.73, 0.68, 2);
+    llum.position.set(x, 8.4, z);
+    llum.target.position.set(x * 0.55, 0, desti);
     // De nit, els dos focus de la plantada fan l'ombra de les bitlles. Amb tot quiet el mapa es reaprofita.
-    if (!baixa && z < 0) {
+    if (!baixa && i < 2) {
       llum.castShadow = true;
       llum.shadow.autoUpdate = false;
       gs.llumsOmbra.push(llum);
@@ -149,6 +155,7 @@ export function atmosfera(
       plou = temps === 'pluja';
     const nuvol = { sol: 0, nuvol: 0.79, pluja: 1, boira: 0.9 }[temps];
     u.cobertura.value = nuvol;
+    u.sere.value = nit ? 1 : hora === 'tarda' ? .05 : .4;
     u.llumDia.value = nit ? 0 : 1;
     const gris = new T.Color(nit ? 0x273651 : plou ? 0x8e979d : 0xc4cdd3);
     u.baix.value.set(l.baix).lerp(gris, nuvol);
@@ -163,13 +170,13 @@ export function atmosfera(
     hemi.groundColor.set(nit ? 0x4c5569 : 0xead6bb);
     // Amb el sol baix, el vel de calitja al fons conserva el relleu dels arbres a contrallum.
     const clar = vespre ? .015 : hora === 'mati' ? .012 : .009;
-    const boira = (scene.fog = new T.FogExp2(u.baix.value, { sol: clar, nuvol: 0.016, pluja: 0.031, boira: 0.063 }[temps]));
-    terra.color.set(plou ? 0x8a7a6b : 0xd3c6b8);
-    terra.roughness = plou ? 0.62 : 0.98;
+    const boira = (scene.fog = new T.FogExp2(u.baix.value, { sol: clar * .5, nuvol: 0.016, pluja: 0.031, boira: 0.063 }[temps]));
+    terra.color.set(plou ? 0xa39a90 : 0xffffff);
+    terra.roughness = plou ? 0.62 : 1;
     clima.boira = boira.density;
     u.vel.value = { sol: 0, nuvol: .08, pluja: .5, boira: .97 }[temps];
     clima.mullat.value = plou ? 1 : 0;
-    clima.calitja = nit ? 0 : { sol: clar * .35, nuvol: .004, pluja: 0, boira: .02 }[temps];
+    clima.calitja = nit ? 0 : { sol: clar * (hora === 'tarda' ? .12 : .3), nuvol: .004, pluja: 0, boira: .02 }[temps];
     // Mig grau de disc solar, una mica exagerat. Els núvols el fan molt més gran.
     clima.sol = .012 + .05 * nuvol;
     gotes.visible = plou;
@@ -177,8 +184,10 @@ export function atmosfera(
     focus.emissiveIntensity = nit ? 14 : vespre ? 5 : 0;
     for (const f of fanals) {
       f.visible = nit || vespre;
-      f.intensity = nit ? 295 : vespre ? 54 : 0;
+      f.intensity = nit ? 235 : vespre ? 60 : 0;
     }
+
+    ombraLlunyana(u.sol.value, nit ? .4 : 1 - .9 * nuvol);
 
     // Llum indirecta: primer l'HDRI i el cel fan visible l'entorn, després la sonda el fotografia.
     hemi.intensity = l.difusa + (nit ? 0 : .91 * nuvol);
@@ -192,8 +201,9 @@ export function atmosfera(
     u.sonda.value = 0;
     hemi.intensity = nit ? .16 : .1;
     scene.environmentIntensity = nit ? 1.15 : vespre ? 1.05 : .95 + .1 * nuvol;
-    llumFulles.value.copy(u.baix.value).lerp(u.alt.value, .5).multiplyScalar(scene.environmentIntensity * (nit ? .5 : 1.3 + nuvol * .5));
-    gs.renderer.toneMappingExposure = nit ? 1.25 : vespre ? 1.55 : 1.12 + { sol: 0, nuvol: .25, pluja: .6, boira: .15 }[temps];
+    // Els arbres de foto duen el sol de tarda pintat: només en canviem la quantitat i el color.
+    llumFons.value.copy(sun.color).lerp(new T.Color(0xffffff), .45).multiplyScalar(nit ? .035 : { mati: .72, migdia: .8, tarda: .74, vespre: .5 }[hora] * (1 - .42 * nuvol) * (plou ? .7 : 1));
+    gs.renderer.toneMappingExposure = nit ? 1.25 : vespre ? 1.55 : (hora === 'migdia' ? .82 : 1.12) + { sol: 0, nuvol: .25, pluja: .6, boira: .15 }[temps];
     gs.ombresBrutes = true;
     gs.post?.talla();
   };

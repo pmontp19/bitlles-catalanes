@@ -30,7 +30,12 @@ src/game/materials-pbr.ts  Pedaços dels shaders de three: corba de càmera (AgX
 src/game/sonda.ts      Sonda de llum HDR: fotografia el cel i la pista quan canvien l'hora o el temps, i il·lumina tota l'escena.
 src/game/resolucio.ts  Tria la resolució interna segons els ms per fotograma. Pur, amb tests.
 src/game/cel-vilanova.ts  Cel, sol, boira, pluja, fanals i exposició per hora i temps.
-src/game/escenari-vilanova.ts  Decorat modelat de la pista de Vilanova (tanca, fanals, pèrgola, pistes veïnes).
+src/game/escenari-vilanova.ts  Pista de Vilanova segons les fotos: tanca de tub quadrat, plaques, xarxa, barres, cordills, fanals i plafons.
+src/game/parc-vilanova.ts  Voltants: pèrgola, plaça, jocs infantils, xurreria, carrer.
+src/game/terra-vilanova.ts  Material del sauló (clapes, sorra remoguda, molsa, herba) i mides del camp (`CAMP`, `BARRES`).
+src/game/arbres.ts     Mèlies i palmeres modelades, bardissa i arbres retallats de foto.
+src/game/ombra-llunyana.ts  Ombres llargues d'arbres i decorat fora del mapa del sol: una textura que es refà en canviar l'hora.
+scripts/vilanova_fotos.py  Genera `public/realisme/vilanova/` a partir de les fotos del camp (que no són al repositori).
 public/realisme/       Recursos CC0 (Poly Haven). Vegeu LLICENCIES.md abans d'afegir-ne.
 docs/referencies/      Fotos reals (Wikimedia Commons) amb autoria i llicència. Consulta-les abans de tocar formes o materials. No s'empaqueten.
 src/game/tutorial.ts   "Aprèn a jugar": lliçons de MECÀNICA (controls i sistemes propis del joc). Dades + `check`.
@@ -92,6 +97,6 @@ El servidor no es fia del client: rep `{down, used}` de cada tirada i recalcula 
 - Qualsevol canvi de física o del gest: `npm test` + `npm run sim`, i comprova que les bitlles plantades no cauen soles (test).
 - Qualsevol canvi visual o de flux: `npm run e2e` i mira les captures.
 - `window.__bitlla` exposa l'estat i l'escena (`scene()`) per a proves; amb la targeta del menú oberta pots moure la càmera per fer vistes generals.
-- Recursos visuals: llicència CC0 o pròpia, documentats a `public/realisme/LLICENCIES.md`. Mida actual del realisme: ~11 MB (el pressupost inicial era de ~7,5 MB). Comprimeix (JPG/KTX2) abans d'afegir-ne.
+- Recursos visuals: llicència CC0 o pròpia, documentats a `public/realisme/LLICENCIES.md`. Mida actual del realisme: ~15 MB (inclou `vilanova/`, ~4,5 MB) (el pressupost inicial era de ~7,5 MB). Comprimeix (JPG/KTX2) abans d'afegir-ne.
 - Render: tot objecte nou transparent o que es mou sense historial (pols, gotes, guies) ha de passar per `reactiu`, o deixarà rastre amb l'antialiàsing temporal. Les ombres només es redibuixen quan alguna cosa es mou (`actualitzaOmbres` a `scene.ts`). Mira sempre `alta` i `baixa`, de dia, de nit i amb pluja.
 - El rendiment real només es pot mesurar en mòbils: el contenidor fa servir render per programari.

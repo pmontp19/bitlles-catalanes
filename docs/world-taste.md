@@ -33,11 +33,11 @@ Mode independent, no alterar tutorial, partida ràpida ni plantada diària.
 
 ![Cinc tombades i una dreta](vilanova/hero.png)
 
-Les quatre fotos de Vilanova facilitades pel jugador han guiat la reconstrucció. La vista frontal mostra la xarxa destensada, els pals grocs, el rètol, les plaques 5–9 i la piràmide de cordes. Les vistes laterals situen la xurreria a l’esquerra i el passeig a la dreta. La panoràmica general situa la pèrgola, els fanals i la tanca perimetral. Les mides i distàncies del decorat són aproximacions visuals. Les fotos aportades no es distribueixen.
+Les fotos de Vilanova fetes pel jugador al desembre han guiat la reconstrucció: 15 pistes de 2 m (la nostra és la 7), barres blanques en el sentit del tir, cordill a la línia de llançament, tanca de tub quadrat amb plaques de plantilla, xarxa de nusos amb pals endavant, pèrgola arran de tanca, plaça de formigó, bardissa i mèlies despullades. La xurreria queda a l’esquerra i les palmeres a la dreta. El gra del sauló, el plafó, la pancarta, els taulons i els arbres del fons surten de retalls de les fotos. Les distàncies són aproximacions visuals. Les fotos originals no es distribueixen.
 
 Un shader adapta el panorama fotogràfic del cel a l’hora i al temps. La llum indirecta surt d’una sonda HDR que fotografia aquest cel i la pista a cada canvi. La direcció del sol varia amb la franja horària. La pluja substitueix la pols per gotes animades i forma basses que reflecteixen l’entorn. Els fanals s’encenen al capvespre. Les hores són escèniques i no reprodueixen la posició astronòmica exacta del sol.
 
- Les [fotos de referència](referencies/README.md) mostren altres camps catalans. Serveixen per comparar fusta, contacte, llum i proporcions. Els [recursos del joc](../public/realisme/LLICENCIES.md) es carreguen com abans. L’herba, la grava i els aplaudiments es generen al joc.
+ Les [fotos de referència](referencies/README.md) mostren altres camps catalans. Serveixen per comparar fusta, contacte, llum i proporcions. Els [recursos del joc](../public/realisme/LLICENCIES.md) es carreguen com abans. L’herba, la grava solta i els aplaudiments es generen al joc.
 
 Amb el joc en marxa, obre `/?cam=hero&q=baixa`. Les altres vistes són `wide`, `pista`, `xurreria`, `eye`, `reverse` i `motion`. Amb `?hud=0` s’obre directament la vista principal sense interfície. El mode de captura crea un camp Rapier independent de 9,5 m. No escriu cap resultat. A `motion`, `window.__worldTaste.setTimeScale(0.25)` alenteix la reproducció i `setTimeScale(1)` recupera el ritme. El pas físic es manté a 1/120 s.
 

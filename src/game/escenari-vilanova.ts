@@ -1,16 +1,19 @@
-// Entorn modelat de la pista de Vilanova i la Geltrú, a partir de les fotos de referència:
-// camp ample amb diverses pistes, tanca baixa verda amb xarxa i plaques numerades, fanals galvanitzats
-// dins del camp, pèrgola al fons i rètol "Bitlles Catalanes". Tot és decorat: no té física.
+// Pista de Vilanova i la Geltrú, modelada a partir de les fotos del camp: 15 pistes de 2 m, tanca verda de tub
+// quadrat amb plaques de plantilla, xarxa de nusos, barres de formigó, cordills i fanals amb el plafó municipal.
+// Tot és decorat: no té física.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import entornUrl from '../../models/entorn.glb?url';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { atzar } from './arbres';
 import { detall } from './materials-pbr';
 import { parcVilanova, type MapesPbr } from './parc-vilanova';
 import { PIN_LAYOUT } from './constants';
+import { BARRES, CAMP, PISTA_NOSTRA, PISTES } from './terra-vilanova';
 
+export type Fotos = { barra: THREE.Texture; plafo: THREE.Texture; pancarta: THREE.Texture; plaques: THREE.Texture; taulons: THREE.Texture };
 type Ctx = {
   fusta: MapesPbr;
-  herba: MapesPbr;
+  fotos: Fotos;
   pinGeo: THREE.BufferGeometry;
   pinMat: THREE.Material;
   ringMat: THREE.Material;
@@ -18,274 +21,403 @@ type Ctx = {
   quality: 'alta' | 'baixa';
 };
 
-// Els projectors del model i els cons de llum comparteixen posició i punt de mira.
+// Els projectors del model i els cons de llum comparteixen posició i punt de mira: [x, z, z on miren].
+// Els dos primers il·luminen la plantada.
 export const projectors = [
-  [-3.3, -1.6, 1.4], [3.3, -1.6, 1.4],
-  [-3.3, 7, 4.1], [3.3, 7.5, 4.1],
+  [-5, 3.3, .4], [5, 3.3, .4],
+  [-5, 9.4, 7.5], [5, 9.4, 7.5],
 ] as const;
 
-const FENCE_GREEN = 0x115439;
-const GALV = 0xb9bcbd;
+const VERD = 0x0d5a3c, GALV = 0x9fa3a5;
+const { x0: X0, x1: X1, zf: ZF, zb: ZB } = CAMP;
+const PANELL = 3, ALT = 1.24, BAIX = .24;
 
-/** Mata baixa amb fulles corbades i més fosques al peu. L'origen toca el sauló. */
-function mataHerba() {
-  const pts: number[] = [], colors: number[] = [], index: number[] = [];
-  for (let i = 0; i < 7; i++) {
-    const angle = i * 2.4, x = Math.cos(angle), z = Math.sin(angle);
-    const alt = 1 - i * .095, obertura = .2 + i * .085;
-    for (const [d, h, ample, llum] of [[.06, 0, .08, .28], [obertura * .46, .74 * alt, .05, .76]]) {
-      for (const s of [-1, 1]) {
-        pts.push(x * d - z * ample * s, h, z * d + x * ample * s);
-        colors.push(llum, llum, llum);
-      }
-    }
-    pts.push(x * obertura, alt, z * obertura);
-    colors.push(1, .95, .82);
-    const k = i * 5;
-    index.push(k, k + 1, k + 3, k, k + 3, k + 2, k + 2, k + 3, k + 4);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
-}
+type Caixa = [w: number, h: number, d: number, x: number, y: number, z: number];
 
-/** Textura de malla per a la xarxa verda de la tanca. */
-function meshAlpha(rombes = false): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const x = c.getContext('2d')!;
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, 128, 128);
-  x.strokeStyle = '#fff';
-  x.lineWidth = rombes ? 1.25 : 1.85;
-  x.beginPath();
-  if (rombes) {
-    for (let i = -128; i <= 128; i += 32) {
-      x.moveTo(i, 0); x.lineTo(i + 128, 128);
-      x.moveTo(i, 128); x.lineTo(i + 128, 0);
-    }
-  } else {
-    for (let i = 0; i <= 128; i += 32) {
-      x.moveTo(i, 0); x.lineTo(i, 128);
-      x.moveTo(0, i); x.lineTo(128, i);
-    }
-  }
-  x.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 4;
-  return t;
-}
-
-function textTexture(lines: { text: string; font: string; color: string }[], w: number, h: number, bg: string): THREE.Texture {
+function llenç(w: number, h: number, pinta: (x: CanvasRenderingContext2D) => void, srgb = true) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  const x = c.getContext('2d')!;
-  x.fillStyle = bg;
-  x.fillRect(0, 0, w, h);
-  x.textAlign = 'center';
-  x.textBaseline = 'middle';
-  lines.forEach((l, i) => {
-    x.font = l.font;
-    x.fillStyle = l.color;
-    x.fillText(l.text, w / 2, (h / (lines.length + 1)) * (i + 1));
-  });
-  if (lines[0].text.includes('B i t')) {
-    x.fillStyle='#be1740';
-    x.beginPath();
-    x.moveTo(98,13); x.bezierCurveTo(68,34,10,6,52,96);
-    x.bezierCurveTo(43,43,91,67,98,13); x.fill();
-  }
+  pinta(c.getContext('2d')!);
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 16;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
-export async function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
-  const { scene: tanca } = await new GLTFLoader().loadAsync(entornUrl);
-  const geometry = (name: string) => {
-    const obj = tanca.getObjectByName(name);
-    if (!(obj instanceof THREE.Mesh)) throw new Error(`Falta la peça ${name} a entorn.glb`);
-    return obj.geometry as THREE.BufferGeometry;
+/** Dos barrots verticals per repetició: alfa i relleu cilíndric. */
+function texturaBarrots() {
+  const perfil = (f: (d: number) => string) => (x: CanvasRenderingContext2D) => {
+    for (let i = 0; i < 128; i++) { x.fillStyle = f(((i % 64) - 31.5) / 3.6); x.fillRect(i, 0, 1, 4); }
   };
+  return {
+    alfa: llenç(128, 4, perfil((d) => { const a = Math.round(255 * Math.min(1, Math.max(0, 1.45 - Math.abs(d)))); return `rgb(${a},${a},${a})`; }), false),
+    normal: llenç(128, 4, perfil((d) => { const n = Math.max(-1, Math.min(1, d)) * .92; return `rgb(${127.5 + 127.5 * n},128,${127.5 + 127.5 * Math.sqrt(1 - n * n)})`; }), false),
+  };
+}
+
+/** Xarxa de nusos: malla quadrada de corda trenada, una mica estirada. */
+function texturaXarxa() {
+  const N = 4, C = 64, r = atzar(61);
+  const nus = Array.from({ length: N * N }, () => [(r() - .5) * 11, (r() - .5) * 11]);
+  const p = (i: number, j: number) => { const n = nus[((j + N) % N) * N + (i + N) % N]; return [i * C + C / 2 + n[0], j * C + C / 2 + n[1]]; };
+  const dibuixa = (corda: string, clar: string | null, node: string) => (x: CanvasRenderingContext2D) => {
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, N * C, N * C);
+    x.lineCap = 'round';
+    for (const [ample, color] of [[8.5, corda], [3.4, clar]] as const) {
+      if (!color) continue;
+      x.strokeStyle = color;
+      x.lineWidth = ample;
+      for (let j = -1; j <= N; j++) for (let i = -1; i <= N; i++) {
+        const [a, b] = p(i, j);
+        // Els punts envolten la rajola: calculem el veí amb el seu desplaçament real.
+        for (const [di, dj] of [[1, 0], [0, 1]]) {
+          const [c, d] = p(i + di, j + dj);
+          x.beginPath();
+          x.moveTo(a, b);
+          x.quadraticCurveTo((a + c) / 2 + dj * 2, (b + d) / 2 + di * 3, c, d);
+          x.stroke();
+        }
+      }
+    }
+    x.fillStyle = node;
+    for (let j = -1; j <= N; j++) for (let i = -1; i <= N; i++) { const [a, b] = p(i, j); x.beginPath(); x.ellipse(a, b, 8, 6, .6, 0, 7); x.fill(); }
+  };
+  return { alfa: llenç(N * C, N * C, dibuixa('#fff', null, '#fff'), false), color: llenç(N * C, N * C, dibuixa('#8fa39a', '#fff', '#d8e6df')) };
+}
+
+/** Mata d'herba: fulles corbades que surten d'un sol peu. */
+export function mata(llavor: number, fulles: number) {
+  const r = atzar(llavor), pos: number[] = [], nor: number[] = [], col: number[] = [], ind: number[] = [];
+  for (let i = 0; i < fulles; i++) {
+    const a = i * 2.4 + r(), cx = Math.cos(a), cz = Math.sin(a), alt = .45 + .55 * r(), obre = .15 + r() * .75, ample = .022 + r() * .02;
+    const k = pos.length / 3, sec = r() < .18;
+    for (let j = 0; j <= 3; j++) {
+      const t = j / 3, d = .05 + obre * t * t, h = alt * (t - .32 * t * t * obre), w = ample * (1 - t) ** .7;
+      for (const s of [-1, 1]) {
+        pos.push(cx * d - cz * w * s, h, cz * d + cx * w * s);
+        nor.push(cx * -.35, .9, cz * -.35);
+        const l = .35 + .75 * t;
+        col.push(l * (sec ? 1.5 : 1), l * (sec ? 1.05 : 1), l * (sec ? .8 : 1));
+      }
+      if (j) ind.push(k + j * 2 - 2, k + j * 2 - 1, k + j * 2, k + j * 2 - 1, k + j * 2 + 1, k + j * 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(ind);
+  return g;
+}
+
+/** Uneix geometries que no comparteixen tots els atributs. */
+export const uneix = (gs: THREE.BufferGeometry[]) => mergeGeometries(gs.map((g) => {
+  const n = g.index ? g.toNonIndexed() : g;
+  for (const nom of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(nom)) n.deleteAttribute(nom);
+  return n;
+}));
+
+/** Construeix el decorat i retorna el material dels focus i els objectes que fan ombra llarga. */
+export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
+  const alta = ctx.quality === 'alta';
   const root = new THREE.Group();
   root.name = 'vilanova';
   scene.add(root);
-  // Tot el decorat és PBR amb normal i rugositat. La pintura és dielèctrica i el galvanitzat, metall de debò.
-  const pintat = (color: number, roughness = 0.55) => detall(new THREE.MeshStandardMaterial({ color, roughness }), 'pintura', 1.7, .3, .45, .3);
-  const green = detall(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 }), 'pintura', 2.4, .3, .5, .3);
-  const galv = detall(new THREE.MeshStandardMaterial({ color: GALV, roughness: .46, metalness: .92 }), 'galvanitzat', 1.9, .1, .3, .2);
-  const shadowy = <T extends THREE.Object3D>(o: T) => { o.castShadow = true; o.receiveShadow = true; return o; };
+  const r = atzar(1435);
+  const pintat = (color: number, roughness = .5, to = .3) => detall(new THREE.MeshStandardMaterial({ color, roughness }), 'pintura', 1.7, .3, .45, to);
+  const verd = detall(new THREE.MeshStandardMaterial({ color: VERD, roughness: .42 }), 'pintura', 2.1, .16, .4, .22);
+  const galv = detall(new THREE.MeshStandardMaterial({ color: GALV, roughness: .5, metalness: .75 }), 'galvanitzat', 2.4, .08, .3, .3);
+  const ombreja = <T extends THREE.Object3D>(o: T) => { o.castShadow = true; o.receiveShadow = true; return o; };
+  const caixa = ([w, h, d, x, y, z]: Caixa, radi = .004) =>
+    (alta && Math.min(w, h, d) > radi * 2.5 ? new RoundedBoxGeometry(w, h, d, 1, radi) : new THREE.BoxGeometry(w, h, d)).translate(x, y, z);
 
-  // ---- Camp: x de -7 a 7, z de -5,5 (fons) a 16 (darrere del tirador) ----
-  const X0 = -7, X1 = 7, ZF = -5.5, ZB = 16;
-  // Herba seca i verda al peu exterior de la tanca. Una sola crida de dibuix.
-  const brins = new THREE.InstancedMesh(
-    mataHerba(), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .8 }),
-    ctx.quality === 'alta' ? 195 : 85,
-  );
-  let llavor = 23;
-  const atzar = () => (llavor = llavor * 16807 % 2147483647) / 2147483647;
-  const bri = new THREE.Object3D();
-  const to = new THREE.Color();
-  let centre = 0;
-  for (let i = 0; i < brins.count; i++) {
-    if (i % 5 === 0) centre = X0 + atzar() * (X1 - X0);
-    const alt = .035 + .078 * atzar() ** 2;
-    bri.rotation.set(0, atzar() * Math.PI * 2, 0);
-    bri.position.set(centre + atzar() * .46 - .23, -.004, ZF - .045 - atzar() * .135);
-    bri.scale.set(alt * 1.24, alt, alt);
-    bri.updateMatrix();
-    brins.setMatrixAt(i, bri.matrix);
-    brins.setColorAt(i, to.setHex(0x5e642e).lerp(new THREE.Color(0xa58b54), atzar() ** 2));
-  }
-  brins.receiveShadow = true;
-  root.add(brins);
-
-  // ---- Tanca de Blender: repetim els muntants i el passamà de metre amb dues crides ----
-  const fenceH = 1.32;
-  const posts: THREE.Vector3[] = [];
-  for (let x = X0; x <= X1; x += 2) for (const z of [ZF, ZB]) posts.push(new THREE.Vector3(x, 0, z));
-  for (let z = ZF + 2; z < ZB; z += 2) for (const x of [X0, X1]) posts.push(new THREE.Vector3(x, 0, z));
-  const postInst = new THREE.InstancedMesh(geometry('Muntant'), green, posts.length);
-  posts.forEach((p, i) => postInst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
-  root.add(shadowy(postInst));
-  const rail = new THREE.InstancedMesh(geometry('Passama'), green, 4);
-  const netMat = new THREE.MeshStandardMaterial({
-    color: FENCE_GREEN, alphaMap: meshAlpha(true), transparent: true, side: THREE.DoubleSide,
-    roughness: .83, depthWrite: false, opacity: .8, forceSinglePass: true,
-  });
-  const sides = [[X1 - X0, 0, ZF, 0], [X1 - X0, 0, ZB, 0],
-    [ZB - ZF, X0, (ZF + ZB) / 2, Math.PI / 2], [ZB - ZF, X1, (ZF + ZB) / 2, Math.PI / 2]];
-  sides.forEach(([len, x, z, angle], i) => {
-    const transform = new THREE.Matrix4().makeRotationY(angle);
-    rail.setMatrixAt(i, transform.scale(new THREE.Vector3(len, 1, 1)).setPosition(x, fenceH, z));
-    const mesh = new THREE.PlaneGeometry(len, fenceH - .07);
-    // Escala constant als quatre costats per compartir un sol material i una textura.
-    const uv = mesh.attributes.uv;
-    for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * len * 2.8, uv.getY(j) * 3.5);
-    const net = new THREE.Mesh(mesh, netMat);
-    net.position.set(x, fenceH / 2, z);
-    net.rotation.y = angle;
-    root.add(net);
-  });
-  root.add(shadowy(rail));
-
-  const xarxa = new THREE.PlaneGeometry(13,.96,100,10);
-  const pos=xarxa.attributes.position;
-  for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i), y=pos.getY(i)+.48;
-    const panxa=Math.sin((x+6.5)*Math.PI/3.25)**2;
-    pos.setXYZ(i,x,y*(1-.12*panxa)+.01,.32*(1-y)**2+.12*panxa);
-  }
-  xarxa.computeVertexNormals();
-  const teixit=meshAlpha();
-  teixit.repeat.set(48,3.55);
-  const proteccio=new THREE.Mesh(xarxa,new THREE.MeshStandardMaterial({
-    color:0x346b55,alphaMap:teixit,side:THREE.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
-  }));
-  proteccio.position.z=ZF+.33;
-  root.add(proteccio);
-  for(const x of [-6.5,-3.25,3.25,6.5]){
-    const pal=shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.035,.044,1,16),pintat(0xf4d45a)));
-    pal.position.set(x,.5,ZF+.32);
-    root.add(pal);
-  }
-  parcVilanova(root,textTexture([{text:'XURRERIA',font:'bold 104px Georgia, serif',color:'#e4b86e'}],1024,128,'#1b1715'),ctx.fusta,ctx.herba,galv,ctx.quality==='baixa');
-
-  // ---- Plaques numerades a la tanca del fons, una per pista ----
-  const lanes = [-4.4, -2.2, 0, 2.2, 4.4];
-  const plates = new THREE.Mesh(geometry('Plaques'), detall(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42 }), 'pintura', 3.4, .2, .45, .16));
-  plates.position.z = ZF;
-  root.add(shadowy(plates));
-
-  // ---- Rètol "Bitlles Catalanes" penjat a la tanca ----
-  const signTex = textTexture([{ text: ' B i t l l e s   C a t a l a n e s', font: 'bold 78px Georgia, serif', color: '#304238' }], 1280, 112, '#e1d8bc');
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.34, .215), detall(new THREE.MeshStandardMaterial({ map: signTex, roughness: .7 }), 'pintura', 2.6, .3, .4, .22));
-  sign.position.set(2.2, .4, ZF + .49);
-  root.add(sign);
-
-  // ---- Fanals galvanitzats dins del camp, amb dos projectors ----
-  const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 8, 24);
-  const lampGeo = new THREE.BoxGeometry(0.42, 0.28, 0.16);
-  const lampMat = pintat(0x3c3f42, 0.45);
-  const focus=new THREE.MeshStandardMaterial({color:0xd0cdc0,roughness:.12});
-  for (const [x, z, desti] of projectors) {
-    const pole = shadowy(new THREE.Mesh(poleGeo, galv));
-    pole.position.set(x, 4, z);
-    root.add(pole);
-    const barra=shadowy(new THREE.Mesh(new THREE.BoxGeometry(1.02,.06,.09),galv));
-    barra.position.set(x,7.92,z);
-    root.add(barra);
-    for (const dx of [-0.25, 0.25]) {
-      const lamp = shadowy(new THREE.Mesh(lampGeo, lampMat));
-      lamp.position.set(x + dx, 8.05, z);
-      lamp.lookAt(x * 0.65 + dx, 0, desti);
-      const vidre=new THREE.Mesh(new THREE.BoxGeometry(.37,.23,.012),focus);
-      vidre.position.z=.086;
-      lamp.add(vidre);
-      root.add(lamp);
+  // ---- Tanca: panells de 3 m amb bastidor de tub quadrat, dos filferros i barrots cada 5 cm ----
+  const marc: THREE.BufferGeometry[] = [], barrots: THREE.BufferGeometry[] = [];
+  const costats: [x: number, z: number, gir: number, n: number][] = [
+    [X0, ZF, 0, (X1 - X0) / PANELL], [X0, ZB, 0, (X1 - X0) / PANELL],
+    [X0, ZB, Math.PI / 2, (ZB - ZF) / PANELL], [X1, ZB, Math.PI / 2, (ZB - ZF) / PANELL],
+  ];
+  const { alfa, normal } = texturaBarrots();
+  const varetes: THREE.Matrix4[] = [];
+  costats.forEach(([x, z, gir, n], costat) => {
+    const m = new THREE.Matrix4().makeRotationY(gir).setPosition(x, 0, z);
+    const posa = (c: Caixa) => marc.push(caixa(c).applyMatrix4(m));
+    // El costat girat ja té el muntant de la cantonada.
+    for (let i = costat > 1 ? 1 : 0; i <= n - (costat > 1 ? 1 : 0); i++) posa([.06, ALT + .05, .06, i * PANELL, (ALT + .05) / 2, 0]);
+    for (let i = 0; i < n; i++) {
+      const a = i * PANELL + .045, b = (i + 1) * PANELL - .045, mig = (a + b) / 2, l = b - a;
+      const y = ALT - .03 + (r() - .5) * .012;
+      posa([l, .06, .045, mig, y, 0]);
+      posa([l, .05, .045, mig, BAIX, 0]);
+      for (const p of [a + .022, b - .022]) posa([.04, y - BAIX - .05, .045, p, (y + BAIX) / 2, 0]);
+      for (const t of [.36, .69]) posa([l - .08, .006, .006, mig, BAIX + (y - BAIX) * t, .004]);
+      const h = y - BAIX - .05, g = new THREE.PlaneGeometry(l - .08, h).translate(mig, (y + BAIX) / 2, 0);
+      const uv = g.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * (l - .08) / .1);
+      barrots.push(g.applyMatrix4(m));
+      // Només fan ombra els barrots que cauen dins del mapa del sol.
+      if (alta) for (let k = 0; k < (l - .08) / .05; k++) {
+        const v = new THREE.Matrix4().makeScale(1, h, 1).setPosition(a + .065 + k * .05, (y + BAIX) / 2, 0).premultiply(m);
+        if (Math.abs(v.elements[12]) < 13) varetes.push(v);
+      }
     }
+  });
+  const bastidor = ombreja(new THREE.Mesh(uneix(marc), verd));
+  root.add(bastidor);
+  const matBarrots = new THREE.MeshStandardMaterial({
+    color: VERD, roughness: .4, alphaMap: alfa, normalMap: normal, transparent: true, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true,
+  });
+  const reixa = new THREE.Mesh(uneix(barrots), matBarrots);
+  reixa.renderOrder = 1;
+  reixa.userData.senseOmbra = true;
+  root.add(reixa);
+  if (varetes.length) {
+    // Invisibles: només existeixen per al mapa d'ombres.
+    const v = new THREE.InstancedMesh(new THREE.BoxGeometry(.006, 1, .006), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), varetes.length);
+    varetes.forEach((m, i) => v.setMatrixAt(i, m));
+    v.castShadow = true;
+    root.add(v);
   }
 
-  // ---- Pèrgola al fons, darrere la tanca ----
-  const pergola = new THREE.Group();
-  const pz = ZF - 2.35, plen = 18, pd = 3.6, ph = 3.7;
-  const dark = pintat(0x4a4d50, 0.5);
-  for (let x = -plen / 2; x <= plen / 2 + 0.01; x += 4.5) for (const z of [pz - pd / 2, pz + pd / 2]) {
-    const p = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.058,.058,ph,16), galv));
-    p.position.set(x, ph / 2, z);
-    pergola.add(p);
+  // Sòcol de formigó a tres costats i travesses de fusta al fons.
+  const formigo = pintat(0xa39480, .92, .5);
+  const socol: THREE.BufferGeometry[] = [];
+  for (let x = X0; x < X1; x += PANELL) socol.push(caixa([PANELL - .012, .21, .17, x + PANELL / 2, .09, ZB], .01));
+  for (let z = ZF; z < ZB; z += PANELL) for (const x of [X0, X1]) socol.push(caixa([.17, .21, PANELL - .012, x, .09, z + PANELL / 2], .01));
+  root.add(ombreja(new THREE.Mesh(uneix(socol), formigo)));
+  const travesses: THREE.BufferGeometry[] = [];
+  for (let x = X0 + .1; x < X1 - .3; x += 2.45) {
+    const g = new THREE.BoxGeometry(2.4, .17, .21, 1, 1, 1), uv = g.attributes.uv, d = r();
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * .16 + d, uv.getX(i) * 1.6 + d * 3);
+    travesses.push(g.rotateY((r() - .5) * .012).rotateX((r() - .5) * .08).translate(x + 1.2, .055 + r() * .02, ZF - .02));
   }
-  const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(plen, 0.04, 0.09), dark, 22);
-  for (let i = 0; i < 22; i++) slats.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, ph + 0.05, pz - pd / 2 + (i / 21) * pd));
-  pergola.add(shadowy(slats));
-  for(const dz of [-pd/2,pd/2]){
-    const biga=shadowy(new THREE.Mesh(new THREE.BoxGeometry(plen,.16,.12),galv));
-    biga.position.set(0,ph,pz+dz);
-    pergola.add(biga);
-  }
-  root.add(pergola);
+  const fusta = new THREE.MeshStandardMaterial({ ...ctx.fusta, color: 0x6f7f86, roughness: 1, normalScale: new THREE.Vector2(1.6, 1.6) });
+  root.add(ombreja(new THREE.Mesh(uneix(travesses), fusta)));
 
-  // ---- Pistes del costat amb jocs de bitlles (decorat) ----
-  const yellow = ctx.pinGeo;
-  const blue = yellow.clone();
-  const { position, color } = blue.attributes;
-  for (let i = 0; i < position.count; i++) {
-    if (position.getY(i) > .427) color.setXYZ(i, .15, .55, 2.4);
+  // ---- Plaques numerades, lligades amb filferro a la part alta de cada pista ----
+  const plaques: THREE.BufferGeometry[] = [], lligams: THREE.BufferGeometry[] = [];
+  const forma = new THREE.Shape(), W = .15, H = .165, R = .022;
+  forma.moveTo(-W + R, -H).lineTo(W - R, -H).quadraticCurveTo(W, -H, W, -H + R).lineTo(W, H - R).quadraticCurveTo(W, H, W - R, H)
+    .lineTo(-W + R, H).quadraticCurveTo(-W, H, -W, H - R).lineTo(-W, -H + R).quadraticCurveTo(-W, -H, -W + R, -H);
+  for (let n = 1; n <= PISTES; n++) {
+    const g = new THREE.ExtrudeGeometry(forma, { depth: .003, bevelEnabled: false, curveSegments: 5 });
+    const { position: p, uv } = g.attributes, c = (n - 1) % 4, f = Math.floor((n - 1) / 4);
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (c + .5 + p.getX(i) / (H * 2.04)) / 4, 1 - (f + .5 - p.getY(i) / (H * 2.04)) / 4);
+    const x = (n - PISTA_NOSTRA) * 2 + (r() - .5) * .16, y = ALT - .245 + (r() - .5) * .03, gir = (r() - .5) * .035;
+    plaques.push(g.rotateZ(gir).rotateX(-.03).translate(x, y, ZF + .03));
+    for (const [dx, dy] of [[-.1, .17], [.1, .17], [-.155, -.03], [.155, -.03]]) lligams.push(new THREE.TorusGeometry(.011, .0014, 4, 8).rotateY(1.2).translate(x + dx, y + dy, ZF + .032));
   }
-  const setOfPins = (cx: number, knocked: boolean, geo: THREE.BufferGeometry, seed: number) => {
-    let r = seed;
-    const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  const matPlaques = detall(new THREE.MeshStandardMaterial({ map: ctx.fotos.plaques, roughness: .38 }), 'pintura', 3.4, .12, .4, .1);
+  root.add(ombreja(new THREE.Mesh(uneix(plaques), matPlaques)));
+  root.add(new THREE.Mesh(uneix(lligams), galv));
+
+  // ---- Xarxa de protecció: penja de la tanca i, a trams, de pals plantats una mica endavant ----
+  const F = ZF + .06, E = ZF + 1.05;
+  const recorregut: [x: number, z: number, pal: boolean][] = [[X0 + .3, F, false], [-9.3, F, false], [-8.1, E, true], [-4.6, E + .1, true], [-3.5, F, false], [4.3, F, false], [5.2, E, true], [8.9, E - .1, true], [9.9, F, false], [X1 - .3, F, false]];
+  const xPos: number[] = [], xUv: number[] = [], xInd: number[] = [], corda: THREE.Vector3[] = [], FILES = 9;
+  let s = 0, col = 0;
+  recorregut.slice(0, -1).forEach(([ax, az, ap], i) => {
+    const [bx, bz, bp] = recorregut[i + 1], llarg = Math.hypot(bx - ax, bz - az);
+    // Contra la tanca hi ha un lligam cada metre escàs; entre pals, només als extrems.
+    const trams = ap || bp ? 1 : Math.round(llarg / .98), passos = Math.max(4, Math.round(llarg / .09));
+    const nx = -(bz - az) / llarg, nz = (bx - ax) / llarg;
+    for (let k = i ? 1 : 0; k <= passos; k++) {
+      const t = k / passos, u = (t * trams) % 1, penja = Math.sin(Math.PI * u) ** .8 * (trams === 1 ? .13 : .075);
+      const altPal = .84, a = ap ? altPal : .73, b = bp ? altPal : .73;
+      const dalt = a + (b - a) * t - penja + .012 * Math.sin(s * 5.1);
+      for (let j = 0; j <= FILES; j++) {
+        const v = j / FILES, cau = (1 - v) ** 2;
+        const surt = cau * (.17 + .09 * Math.sin(s * 2.3) + .05 * Math.sin(s * 6.7 + 1)) + .035 * Math.sin(s * 9 + v * 4) * (1 - v) * v * 3 + .02;
+        xPos.push(ax + (bx - ax) * t + nx * surt, Math.max(.006, dalt * v), az + (bz - az) * t + nz * surt);
+        xUv.push(s / .22 + .06 * Math.sin(v * 5 + s), v * 3.7 + .1 * Math.sin(s * 3));
+      }
+      corda.push(new THREE.Vector3(ax + (bx - ax) * t + nx * .02, dalt, az + (bz - az) * t + nz * .02));
+      if (col) for (let j = 0; j < FILES; j++) { const q = (col - 1) * (FILES + 1) + j, w = q + FILES + 1; xInd.push(q, w, q + 1, q + 1, w, w + 1); }
+      col++;
+      s += llarg / passos;
+    }
+  });
+  const gx = new THREE.BufferGeometry();
+  gx.setAttribute('position', new THREE.Float32BufferAttribute(xPos, 3));
+  gx.setAttribute('uv', new THREE.Float32BufferAttribute(xUv, 2));
+  gx.setIndex(xInd);
+  gx.computeVertexNormals();
+  const tx = texturaXarxa();
+  const matXarxa = new THREE.MeshStandardMaterial({
+    color: 0x2bb087, map: tx.color, alphaMap: tx.alfa, transparent: true, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true, roughness: .6,
+  });
+  const xarxa = new THREE.Mesh(gx, matXarxa);
+  xarxa.renderOrder = 3;
+  xarxa.receiveShadow = true;
+  root.add(xarxa);
+  const plastic = new THREE.MeshStandardMaterial({ color: 0x177457, roughness: .55 });
+  const cord = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(corda), corda.length * 2, .0055, 4), plastic);
+  cord.castShadow = true;
+  root.add(cord);
+  // Pals de fusta pintats de groc verdós, escrostonats, amb brides negres.
+  const pals: THREE.BufferGeometry[] = [], brides: THREE.BufferGeometry[] = [];
+  for (const [x, z, pal] of recorregut) if (pal) {
+    const g = new THREE.CylinderGeometry(.041, .046, .98, 14, 6), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + .006 * Math.sin(p.getY(i) * 9 + x));
+    g.computeVertexNormals();
+    pals.push(g.rotateZ((r() - .5) * .05).translate(x, .47, z - .05));
+    for (const y of [.2, .52, .83]) brides.push(new THREE.TorusGeometry(.047, .005, 5, 14).rotateX(Math.PI / 2 + (r() - .5) * .3).translate(x, y, z - .05));
+  }
+  root.add(ombreja(new THREE.Mesh(uneix(pals), pintat(0xb7bd62, .8, .7))));
+  root.add(new THREE.Mesh(uneix(brides), new THREE.MeshStandardMaterial({ color: 0x141414, roughness: .5 })));
+
+  // ---- Pancarta del club, amb la panxa entre ullets ----
+  const lona = new THREE.PlaneGeometry(3.25, .3, 90, 5), lp = lona.attributes.position;
+  for (let i = 0; i < lp.count; i++) {
+    const x = lp.getX(i), y = lp.getY(i), u = ((x + 1.625) / 3.25 * 7) % 1, cau = Math.sin(Math.PI * u) * .02;
+    lp.setXYZ(i, x, y - cau * (.6 + y) - .02 * Math.cos(x * .95), .02 * Math.sin(x * 5.2) + .012 * Math.sin(x * 13 + y * 9) - .06 * y);
+  }
+  lona.computeVertexNormals();
+  const pancarta = ombreja(new THREE.Mesh(lona, new THREE.MeshStandardMaterial({ map: ctx.fotos.pancarta, roughness: .55, side: THREE.DoubleSide })));
+  pancarta.position.set(2.35, .775, ZF + .115);
+  root.add(pancarta);
+
+  // ---- Barres de formigó blanc entre pistes, mig enterrades, i cordills ----
+  const barres: THREE.BufferGeometry[] = [];
+  const barra = (x: number, z0: number, z1: number, gir = 0) => {
+    const l = z1 - z0, g = new THREE.CylinderGeometry(.037, .037, l, alta ? 14 : 8, 1), uv = g.attributes.uv;
+    const d = r();
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * l * 1.2 + d, uv.getX(i) * .9 + d);
+    barres.push(g.rotateX(Math.PI / 2).rotateY(gir + (r() - .5) * .035).translate(x + (r() - .5) * .02, -.010 - r() * .008, (z0 + z1) / 2 + (r() - .5) * .04));
+  };
+  for (let k = 0; k <= PISTES; k++) {
+    const x = (k - PISTA_NOSTRA) * 2 + 1;
+    for (const [a, b] of BARRES) barra(x, a, b);
+    // Al peu de la plantada, un tros travessat tanca la barra.
+    barra(x + .02, -.23, .05, Math.PI / 2);
+  }
+  const matBarra = new THREE.MeshStandardMaterial({ map: ctx.fotos.barra, roughness: .85, color: 0xf4f0e8 });
+  root.add(ombreja(new THREE.Mesh(uneix(barres), matBarra)));
+  const cordills: THREE.BufferGeometry[] = [];
+  for (let k = 0; k <= PISTES; k++) {
+    const x = (k - PISTA_NOSTRA) * 2 + 1;
+    cordills.push(new THREE.BoxGeometry(.0045, .004, 13.4).rotateY((r() - .5) * .002).translate(x, .003, 5.4));
+  }
+  root.add(new THREE.Mesh(uneix(cordills), new THREE.MeshStandardMaterial({ color: 0x9c8f78, roughness: .9 })));
+
+  // ---- Fanals galvanitzats ----
+  const tubs: THREE.BufferGeometry[] = [], caixes: THREE.BufferGeometry[] = [], vidres: THREE.BufferGeometry[] = [], negres: THREE.BufferGeometry[] = [];
+  const fanal = (x: number, z: number, miraX: number, miraZ: number) => {
+    tubs.push(new THREE.CylinderGeometry(.085, .095, 1.28, 28).translate(x, .62, z), new THREE.CylinderGeometry(.052, .082, 7.2, 28).translate(x, 4.86, z),
+      new THREE.CylinderGeometry(.092, .097, .035, 28).translate(x, 1.27, z), new THREE.BoxGeometry(.98, .05, .09).translate(x, 8.45, z));
+    negres.push(new THREE.TorusGeometry(.091, .006, 5, 24).rotateX(Math.PI / 2 + .1).translate(x, .86, z));
+    for (const dx of [-.27, .27]) {
+      const o = new THREE.Object3D();
+      o.position.set(x + dx, 8.68, z);
+      o.lookAt(miraX + dx, 0, miraZ);
+      o.updateMatrix();
+      const posa = (llista: THREE.BufferGeometry[], c: Caixa) => llista.push(caixa(c, .012).applyMatrix4(o.matrix));
+      posa(caixes, [.44, .34, .15, 0, 0, 0]);
+      for (const sx of [-.2, .2]) posa(caixes, [.05, .4, .11, sx, .01, 0]);
+      for (let k = -4; k <= 4; k++) posa(caixes, [.012, .26, .07, k * .042, 0, -.1]);
+      posa(caixes, [.47, .02, .1, 0, -.21, -.02]);
+      posa(vidres, [.36, .27, .008, 0, 0, .077]);
+    }
+  };
+  for (const [x, z, desti] of projectors) fanal(x, z, x * .55, desti);
+  fanal(-15.6, -9.6, -13, -14);
+  fanal(15.5, 3.3, 13, 1);
+  fanal(15.5, 9.4, 13, 8);
+  const focus = new THREE.MeshStandardMaterial({ color: 0x5d6266, roughness: .1, metalness: .2 });
+  root.add(ombreja(new THREE.Mesh(uneix(tubs), galv)), ombreja(new THREE.Mesh(uneix(caixes), pintat(0x24272a, .55))), new THREE.Mesh(uneix(vidres), focus),
+    new THREE.Mesh(uneix(negres), new THREE.MeshStandardMaterial({ color: 0x101112, roughness: .6 })));
+
+  // Plafó municipal a cada fanal del camp: per darrere, alumini amb els dos perfils que el subjecten.
+  const cara = new THREE.MeshStandardMaterial({ map: ctx.fotos.plafo, roughness: .33, transparent: false });
+  const alumini = detall(new THREE.MeshStandardMaterial({ color: 0xaeb4b8, roughness: .5, metalness: .55 }), 'pintura', 2, .1, .3, .2);
+  const PW = .56, PH = .63, pr = .035, placa = new THREE.Shape();
+  placa.moveTo(-PW / 2 + pr, -PH / 2).lineTo(PW / 2 - pr, -PH / 2).quadraticCurveTo(PW / 2, -PH / 2, PW / 2, -PH / 2 + pr).lineTo(PW / 2, PH / 2 - pr)
+    .quadraticCurveTo(PW / 2, PH / 2, PW / 2 - pr, PH / 2).lineTo(-PW / 2 + pr, PH / 2).quadraticCurveTo(-PW / 2, PH / 2, -PW / 2, PH / 2 - pr)
+    .lineTo(-PW / 2, -PH / 2 + pr).quadraticCurveTo(-PW / 2, -PH / 2, -PW / 2 + pr, -PH / 2);
+  const gCara = new THREE.ShapeGeometry(placa, 6), up = gCara.attributes;
+  for (let i = 0; i < up.uv.count; i++) up.uv.setXY(i, .5 + up.position.getX(i) / PW * .992, .5 + up.position.getY(i) / PH * .99);
+  const gDors = uneix([new THREE.ExtrudeGeometry(placa, { depth: .022, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -.0225),
+    ...[-.13, .13].map((x) => new THREE.BoxGeometry(.03, .42, .02).translate(x, 0, -.032)), new THREE.BoxGeometry(.28, .028, .02).translate(0, .02, -.04)]);
+  projectors.forEach(([x, z], i) => {
+    const g = new THREE.Group();
+    g.add(ombreja(new THREE.Mesh(gCara, cara)), ombreja(new THREE.Mesh(gDors, alumini)));
+    // Com al camp: uns plafons encarats a qui tira i d'altres d'esquena.
+    const gir = [.35, -.3, Math.PI + .2, .15][i];
+    g.position.set(x + Math.sin(gir) * .115, 2.62, z + Math.cos(gir) * .115);
+    g.rotation.set(0, gir, (r() - .5) * .03);
+    root.add(g);
+  });
+
+  parcVilanova(root, ctx.fusta, ctx.fotos.taulons, galv, !alta);
+
+  // ---- Herba: al peu de la tanca, a les barres, a les franges de fora i alguna mata perduda al camp ----
+  const mates: [x: number, z: number, h: number][] = [];
+  const cent = (n: number, f: () => [number, number, number]) => { for (let i = 0; i < n; i++) mates.push(f()); };
+  const k = alta ? 1 : .35;
+  let cx = 0;
+  const clapa = (i0: number, i1: number) => { if (r() < .16) cx = i0 + r() * (i1 - i0); return Math.min(i1, Math.max(i0, cx + (r() - .5) * .9)); };
+  cent(620 * k, () => [clapa(X0, X1), ZF + (r() < .45 ? .13 + r() * .16 : -.16 - r() * .5), .05 + .15 * r() ** 2]);
+  cent(260 * k, () => [X0 + (r() < .4 ? .12 + r() * .15 : -.12 - r() * .7), clapa(ZF, ZB), .05 + .16 * r() ** 2]);
+  cent(260 * k, () => [X1 - (r() < .4 ? .12 + r() * .15 : -.12 - r() * .7), clapa(ZF, ZB), .05 + .16 * r() ** 2]);
+  cent(420 * k, () => [clapa(X0, X1), ZB + (r() < .2 ? -.12 - r() * .1 : .12 + r() * 1.7), .06 + .17 * r() ** 2]);
+  // Molsa i herba arran de les barres, sobretot a la línia de tir.
+  cent(230 * k, () => [(Math.floor(r() * 16) - PISTA_NOSTRA) * 2 + 1 + (r() < .5 ? -1 : 1) * (.03 + r() * .05), r() < .6 ? 10.6 + r() * .95 : 7.1 + r() * .95, .02 + .055 * r() ** 2]);
+  cent(110 * k, () => [X0 + 1 + r() * (X1 - X0 - 2), 1.8 + r() * 12, .015 + .035 * r() ** 2]);
+  const herbes = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .75 });
+  const to = new THREE.Color(), o = new THREE.Object3D();
+  [mata(3, 16), mata(8, 11), mata(17, 22)].forEach((geo, tipus) => {
+    const meves = mates.filter((_, i) => i % 3 === tipus);
+    const inst = new THREE.InstancedMesh(geo, herbes, meves.length);
+    meves.forEach(([x, z, h], i) => {
+      o.position.set(x, -.004, z);
+      o.rotation.set(0, r() * 6.28, 0);
+      o.scale.set(h * (.9 + r() * .5), h, h * (.9 + r() * .5));
+      o.updateMatrix();
+      inst.setMatrixAt(i, o.matrix);
+      inst.setColorAt(i, to.setHex(0x6f8a2c).lerp(new THREE.Color(r() < .3 ? 0xb9a557 : 0x4f7024), r()));
+    });
+    inst.castShadow = alta;
+    inst.receiveShadow = true;
+    inst.userData.senseOmbra = true;
+    root.add(inst);
+  });
+  // Fulles seques arrossegades pel vent contra la tanca.
+  const seques = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 5).scale(1, .55, 1), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .8 }), alta ? 240 : 80);
+  for (let i = 0; i < seques.count; i++) {
+    const fora = r() < .7;
+    o.position.set(X0 + r() * (X1 - X0), .008, fora ? (r() < .5 ? ZF - .1 - r() * .8 : ZF + .15 + r() * .5) : ZF + r() * 20);
+    o.rotation.set(-Math.PI / 2 + (r() - .5) * .7, (r() - .5) * .6, r() * 6.28);
+    o.scale.setScalar(.014 + r() * .02);
+    o.updateMatrix();
+    seques.setMatrixAt(i, o.matrix);
+    seques.setColorAt(i, to.setHex([0x6b4023, 0x8a5a2c, 0x4e3220, 0x9c7440][i % 4]));
+  }
+  seques.receiveShadow = true;
+  seques.userData.senseOmbra = true;
+  root.add(seques);
+
+  // ---- Jocs de bitlles a les pistes del costat (decorat) ----
+  const groc = ctx.pinGeo, blau = groc.clone();
+  const { position, color } = blau.attributes;
+  for (let i = 0; i < position.count; i++) if (position.getY(i) > .427) color.setXYZ(i, .15, .55, 2.4);
+  const joc = (cx: number, tombades: boolean, geo: THREE.BufferGeometry, llavor: number) => {
+    const rnd = atzar(llavor);
     PIN_LAYOUT.forEach(([x, z], i) => {
       const g = new THREE.Group();
-      g.add(shadowy(new THREE.Mesh(geo, ctx.pinMat)), shadowy(new THREE.Mesh(ctx.ringGeo, ctx.ringMat)));
+      g.add(ombreja(new THREE.Mesh(geo, ctx.pinMat)), ombreja(new THREE.Mesh(ctx.ringGeo, ctx.ringMat)));
       g.position.set(cx + x, 0, z);
-      if (knocked && i !== 4) {
-        g.position.set(cx + x + (rnd() - 0.5) * 0.6, 0.045, z + (rnd() - 0.5) * 0.5 - 0.2);
+      if (tombades && i !== 4) {
+        g.position.set(cx + x + (rnd() - .5) * .6, .045, z + (rnd() - .5) * .5 - .2);
         g.rotation.set(Math.PI / 2, 0, rnd() * Math.PI * 2, 'YXZ');
       }
       root.add(g);
     });
   };
-  setOfPins(-2.2, false, blue, 11);
-  setOfPins(2.2, true, yellow, 23);
-  if (ctx.quality === 'alta') { setOfPins(-4.4, true, blue, 37); setOfPins(4.4, false, yellow, 41); }
-
-  // Cordills i barres blanques de les pistes del costat.
-  const string = pintat(0x3b3a36, 0.9);
-  for (const cx of lanes) {
-    if (cx === 0) continue;
-    for (const ex of [-1, 1]) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.004, 16.5), string);
-      s.position.set(cx + ex, 0.002, 16.5 / 2 - 3);
-      root.add(s);
-    }
-  }
-  return focus;
+  joc(-2, false, blau, 11);
+  joc(2, true, groc, 23);
+  if (alta) { joc(-4, true, blau, 37); joc(4, false, groc, 41); }
+  return { focus, root };
 }
