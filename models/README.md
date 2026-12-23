@@ -16,12 +16,10 @@ Per exportar retocs manuals des de Blender, torna el bitllot a l’origen i cons
 
 ## Pista de Vilanova
 
-Els tres fitxers de taller següents es poden regenerar per separat. Cada script sobreescriu el seu fitxer de Blender i els recursos associats. Executa'l des de l'arrel del projecte amb la mateixa ordre que per a les bitlles, canviant el nom del script.
+El fitxer de taller següent es pot regenerar per separat. El script sobreescriu el fitxer de Blender i el recurs associat. Executa'l des de l'arrel del projecte amb la mateixa ordre que per a les bitlles, canviant el nom del script.
 
 | Script | Fitxer de taller | Recurs del joc |
 | --- | --- | --- |
-| `scripts/saulo.py` | `saulo.blend` | Color, normals i oclusió/rugositat de 2,048 m de sauló periòdic. Mantén els tres JPG al costat del fitxer de Blender. |
-| `scripts/entorn.py` | `entorn.blend` | `entorn.glb` amb els muntants, el passamà i les plaques. El joc repeteix les peces al perímetre. |
 | `scripts/llum.py` | `llum.blend` | `llum.json` amb quatre posicions del sol. El script també llegeix `bitlles.blend`. |
 
-La llum pren com a referència el 15 de juliol de 2026 a Vilanova i la Geltrú (CEST). S'ha suposat que es tira cap al nord. L'orientació del camp i la distribució dels arbres són aproximacions visuals. El temps i l'hora es trien al menú del joc.
+La llum pren com a referència el 15 de juliol de 2026 a Vilanova i la Geltrú (CEST). El joc en gira l'eix est-oest segons les fotos del camp i posa la tarda amb el sol baix de desembre (`cel-vilanova.ts`). El terra i l'entorn es modelen al joc amb textures de `scripts/vilanova_fotos.py`. El temps i l'hora es trien al menú del joc.

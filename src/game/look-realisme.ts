@@ -4,17 +4,16 @@
 // Recursos CC0 de Poly Haven a `public/realisme/` (vegeu LLICENCIES.md).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import saulo from '../../models/saulo.jpg';
-import sauloNormal from '../../models/saulo-normal.jpg';
-import sauloArm from '../../models/saulo-arm.jpg';
 import materialUrl from '../../models/material.glb?url';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { BITLLOTS_PER_TIRADA, LANE_WIDTH } from './constants';
 import { BITLLOTS } from './rules';
-import { detall, ombraFrontal, preparaShaders, reactiu, senseRelleu, terraMullat } from './materials-pbr';
+import { detall, ombraFrontal, preparaShaders, reactiu, senseRelleu } from './materials-pbr';
+import { rebOmbraLlunyana } from './ombra-llunyana';
 import { Postproces, type Clima } from './postproces';
 import type { GameScene } from './scene';
+import { CAMP, terraVilanova } from './terra-vilanova';
 
 export type Quality = 'alta' | 'baixa';
 const BASE = '/realisme/';
@@ -51,11 +50,11 @@ const ESCENARIS: Record<EscenariId, Escenari> = {
     hdr: 'entorn_1k.hdr', pano: 'entorn_4k.jpg', sunInPhoto: new THREE.Vector3(0.578, 0.625, 0.524), rotY: -2.04, photoHeight: 1.7,
     groundDiffuse: 'terra_diffuse_2k.jpg', ground: [12, 24, 3], sun: 3.6, env: 0.75, exposure: 1.05, lines: 'calc', paint: 'anelles', pebbles: 900,
   },
-  // Pista de Vilanova i la Geltrú (fotos de referència): sauló clar, cel blau, sol alt i blocs de pisos.
+  // Pista de Vilanova i la Geltrú, a partir de les fotos del camp: sauló, sol baix d'hivern i ombres llargues.
   // Wide Street només aporta la il·luminació indirecta.
   vilanova: {
     hdr: 'vilanova_entorn_1k.hdr', sunInPhoto: new THREE.Vector3(0.477, 0.796, 0.373), rotY: 0, photoHeight: 1.7,
-    groundDiffuse: saulo, ground: [30, 44, 4], sun: 3.4, env: 0.85, exposure: 0.91, lines: 'cordill', paint: 'cap', pebbles: 500,
+    groundDiffuse: 'vilanova/saulo.jpg', ground: [30, 44, 4], sun: 3.4, env: 0.85, exposure: 0.91, lines: 'cordill', paint: 'cap', pebbles: 500,
   },
 };
 
@@ -179,30 +178,14 @@ function chalkAlpha(): THREE.Texture {
   return t;
 }
 
-/** Pista de Vilanova: cordill fosc als límits i barres blanques estirades a les distàncies de tir. */
+/** Línia de tir de Vilanova: un cordill blanc tibat d'una punta a l'altra del camp. La resta de marques són fixes. */
 function laneCordill(d: number): THREE.Object3D[] {
-  const out: THREE.Object3D[] = [];
-  const string = detall(new THREE.MeshStandardMaterial({ color: 0x3b3a36, roughness: 0.9 }), 'pintura', 6);
-  const mk = (w: number, l: number, x: number, z: number) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.004, l), string);
-    m.position.set(x, 0.002, z);
-    m.receiveShadow = true;
-    return m;
-  };
-  out.push(mk(LANE_WIDTH, 0.006, 0, 0), mk(0.006, 16.5, -LANE_WIDTH / 2, 16.5 / 2 - 3), mk(0.006, 16.5, LANE_WIDTH / 2, 16.5 / 2 - 3));
-  const bar = detall(new THREE.MeshStandardMaterial({ color: 0xe6e3da, roughness: 0.6 }), 'pintura', 2.2, .4, .4, .3);
-  const barGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.5, 12);
-  barGeo.rotateZ(Math.PI / 2);
-  // Una barra a cada límit per a cada distància de categoria; la de la distància actual, al mig de la pista.
-  for (const z of [6.5, 8, 9.5, 11.5]) for (const x of [-LANE_WIDTH / 2, LANE_WIDTH / 2]) {
-    const b = new THREE.Mesh(barGeo, bar);
-    b.position.set(x, 0.025, z);
-    b.rotation.y = (Math.random() - 0.5) * 0.2;
-    b.castShadow = b.receiveShadow = true;
-    out.push(b);
-  }
-  out.push(mk(LANE_WIDTH, 0.006, 0, d));
-  return out;
+  const blanc = new THREE.MeshStandardMaterial({ color: 0xd9d5ca, roughness: .8 });
+  const g = new THREE.CylinderGeometry(.0032, .0032, CAMP.x1 - CAMP.x0 - 1, 6).rotateZ(Math.PI / 2);
+  const m = new THREE.Mesh(g, rebOmbraLlunyana(blanc));
+  m.position.set((CAMP.x0 + CAMP.x1) / 2, .006, d);
+  m.castShadow = m.receiveShadow = true;
+  return [m];
 }
 
 /** Alfa radial perquè el terra texturat es fongui amb el terra de la foto. */
@@ -302,15 +285,16 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
 
   const vilanova = escenari === 'vilanova';
   const texturesVilanova = vilanova
-    ? Promise.all([['cel-vilanova.jpg', true], ['bark.jpg', true], ['leaves.webp', true], ['twig.webp', true],
-      ['herba_diffuse_1k.jpg', true], ['herba_nor_1k.jpg', false], ['herba_arm_512.jpg', false]].map(([file, srgb]) => loadTex(tl, file as string, srgb as boolean)))
+    ? Promise.all(([['cel-vilanova.jpg', true], ['bark.jpg', true], ['vilanova/trepig.jpg', false], ['vilanova/pins.webp', true], ['vilanova/arbreda.webp', true],
+      ['vilanova/alzines.webp', true], ['vilanova/bardissa.jpg', true], ['vilanova/barra.jpg', true], ['vilanova/plafo.webp', true], ['vilanova/pancarta.webp', true],
+      ['vilanova/plaques.webp', true], ['vilanova/taulons.jpg', true]] as const).map(([file, srgb]) => loadTex(tl, file, srgb)))
     : null;
   const [hdr, pano, tD, tN, tA, wD, wN, wA, fD, fN, fA, entorn, model] = await Promise.all([
     new RGBELoader().loadAsync(BASE + E.hdr),
     E.pano ? loadTex(tl, E.pano, true) : null,
     loadTex(tl, E.groundDiffuse, true, 6),
-    loadTex(tl, vilanova ? sauloNormal : 'terra_nor_2k.jpg', false, 6),
-    loadTex(tl, vilanova ? sauloArm : 'terra_arm_2k.jpg', false, 6),
+    loadTex(tl, vilanova ? 'vilanova/saulo-normal.jpg' : 'terra_nor_2k.jpg', false, 6),
+    loadTex(tl, vilanova ? 'vilanova/saulo-arm.jpg' : 'terra_arm_2k.jpg', false, 6),
     loadTex(tl, 'fusta_diffuse_1k.jpg', true),
     loadTex(tl, 'fusta_nor_1k.jpg', false),
     loadTex(tl, 'fusta_arm_1k.jpg', false),
@@ -354,36 +338,22 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   }
 
   // ---- Terra compactat que es fon amb el terra de la foto ----
-  const relleu = vilanova ? 0.94 : 0.8;
-  const groundMat = new THREE.MeshStandardMaterial({
-    color: vilanova ? 0xcac5be : 0xffffff, map: tD, normalMap: tN, roughnessMap: tA, aoMap: tA, roughness: 1, metalness: 0,
-    normalScale: new THREE.Vector2(relleu, relleu), alphaMap: fadeAlpha(), transparent: true, depthWrite: true,
-  });
-  if (vilanova) terraMullat(groundMat, clima.mullat);
-  // Un texel per mil·límetre al sauló. L’alfa es manté en coordenades de pista.
   const [gw, gl, gz] = E.ground;
-  const costat = vilanova ? 2.048 : 2;
-  for (const t of [tD, tN, tA]) t.repeat.set(gw / costat, gl / costat);
+  let groundMat: THREE.MeshStandardMaterial;
   gs.ground.geometry.dispose();
-  const superficie = new THREE.PlaneGeometry(gw, gl, vilanova ? 130 : 1, vilanova ? 180 : 1);
-  gs.ground.geometry = superficie;
-  if (vilanova) {
-    // Sauló més trepitjat al centre, marges terrosos i irregulars.
-    const pos = superficie.attributes.position;
-    const colors = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
-    for (let i=0; i<pos.count; i++) {
-      const x=pos.getX(i), z=gz-pos.getY(i);
-      const gra = .055*Math.sin(x*5+z*2)*Math.cos(z*4)+.038*Math.sin(z*12+x*9);
-      const centre = x - Math.round(x / 2.2) * 2.2;
-      const trepitjat = Math.exp(-(centre**2) / .32) * (.5 + .5*Math.cos(z*.8 + gra*7));
-      const vora=THREE.MathUtils.smoothstep(Math.max(Math.abs(x)-5.4, -z-4.2, z-14)+gra*2,0,1.8);
-      const to = .98 + gra - .12*trepitjat - .36*vora;
-      colors.setXYZ(i,to-.24*vora,to,to-.13*vora);
-    }
-    superficie.setAttribute('color',colors);
-    groundMat.vertexColors = true;
+  if (entorn) {
+    const t = terraVilanova({ map: tD, normalMap: tN, arm: tA, trepig: entorn[2] }, clima.mullat, !alta);
+    groundMat = t.material;
+    gs.ground.geometry = t.geometria;
+  } else {
+    groundMat = new THREE.MeshStandardMaterial({
+      map: tD, normalMap: tN, roughnessMap: tA, aoMap: tA, roughness: 1, metalness: 0,
+      normalScale: new THREE.Vector2(.8, .8), alphaMap: fadeAlpha(), transparent: true, depthWrite: true,
+    });
+    for (const t of [tD, tN, tA]) t.repeat.set(gw / 2, gl / 2);
+    gs.ground.geometry = new THREE.PlaneGeometry(gw, gl);
   }
-  gs.ground.position.set(0, 0.001, gz);
+  gs.ground.position.set(0, 0.001, vilanova ? 0 : gz);
   gs.ground.material = groundMat;
 
   // ---- Pista: línies de calç ----
@@ -412,11 +382,11 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
 
   // ---- Bitlles d'alzina: cada una amb la veta desplaçada i un to lleugerament diferent ----
   // To mel envernissat, com els jocs nous de les fotos; cada bitlla una mica diferent.
-  const tones = [0xf2c896, 0xe8bb88, 0xf5cf9f, 0xe3b27c, 0xf0c48e, 0xe9bf8c];
+  const tones = vilanova ? [0xe6cfae, 0xdcc4a2, 0xead6b6, 0xd6bb95, 0xe4cba6, 0xdfc6a4] : [0xf2c896, 0xe8bb88, 0xf5cf9f, 0xe3b27c, 0xf0c48e, 0xe9bf8c];
   const pinMats = tones.map((tone, i) => {
     const off = (t: THREE.Texture) => { const c = t.clone(); c.offset.set(i * 0.17, i * 0.31); c.repeat.set(0.6, 1.2); return c; };
     return new THREE.MeshPhysicalMaterial({
-      map: off(wD), normalMap: off(wN), roughnessMap: off(wA), aoMap: off(wA), color: new THREE.Color(tone).multiplyScalar(1.22), vertexColors: true,
+      map: off(wD), normalMap: off(wN), roughnessMap: off(wA), aoMap: off(wA), color: new THREE.Color(tone).multiplyScalar(vilanova ? 1.5 : 1.22), vertexColors: true,
       roughness: 0.8, metalness: 0, clearcoat: vilanova ? .12 : .35, clearcoatRoughness: 0.45,
     });
   });
@@ -561,27 +531,26 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   // ---- Entorn modelat de l'escenari ----
   let actualitza;
   if (entorn) {
-    const [panorama, bark, leaves, twig, herba, herbaN, herbaA] = entorn;
-    const { arbres } = await import('./arbres');
-    let llavor = 431;
-    arbres(
-      scene,
-      () => (llavor = (llavor * 16807) % 2147483647) / 2147483647,
-      { bark, leaves, twig },
-      quality === 'baixa',
-    );
-    const { atmosfera } = await import('./cel-vilanova');
-    const { buildVilanova } = await import('./escenari-vilanova');
-    const focus = await buildVilanova(scene, {
+    const [panorama, bark, , pins, arbreda, alzines, bardissa, barra, plafo, pancarta, plaques, taulons] = entorn;
+    const [{ arbres }, { atmosfera }, { buildVilanova }, { creaOmbraLlunyana, totRepOmbraLlunyana }] = await Promise.all([
+      import('./arbres'), import('./cel-vilanova'), import('./escenari-vilanova'), import('./ombra-llunyana')]);
+    const troncs = arbres(scene, { bark, pins, arbreda, alzines, bardissa }, !alta);
+    const { focus, root } = buildVilanova(scene, {
       fusta: { map: wD, normalMap: wN, roughnessMap: wA, aoMap: wA },
-      herba: { map: herba, normalMap: herbaN, roughnessMap: herbaA, aoMap: herbaA },
+      fotos: { barra, plafo, pancarta, plaques, taulons },
       pinGeo: gs.pinGeo,
       pinMat: pinMats[2],
       ringMat: gs.ringMat,
       ringGeo: gs.ringGeo,
       quality,
     });
-    actualitza = atmosfera(gs, groundMat, focus, quality === 'baixa', panorama, clima);
+    const llunyana = creaOmbraLlunyana(renderer, [...troncs, root], !alta);
+    // Els arbres no reben la seva pròpia ombra projectada: quedarien foscos de dalt a baix.
+    totRepOmbraLlunyana(root);
+    for (const m of [groundMat, pebbles.material, ...pinMats, gs.ringMat]) rebOmbraLlunyana(m as THREE.Material);
+    const { clubMatFor } = gs;
+    gs.clubMatFor = (color) => rebOmbraLlunyana(clubMatFor(color));
+    actualitza = atmosfera(gs, groundMat, focus, !alta, panorama, clima, llunyana);
   }
 
   if (alta) {
