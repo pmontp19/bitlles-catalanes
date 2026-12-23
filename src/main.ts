@@ -1063,7 +1063,7 @@ function startFps() {
     worst = Math.max(worst, now - prev);
     prev = now;
     if (now - t0 > 1000) {
-      el.textContent = `${Math.round((frames * 1000) / (now - t0))} fps · pitjor ${worst.toFixed(0)} ms · ${scene.renderer.info.render.calls} crides`;
+      el.textContent = `${Math.round((frames * 1000) / (now - t0))} fps · pitjor ${worst.toFixed(0)} ms · ${scene.renderer.info.render.calls} crides${scene.post ? ` · escala ${scene.post.escala}` : ''}`;
       frames = 0; t0 = now; worst = 0;
     }
     requestAnimationFrame(tick);
@@ -1083,7 +1083,7 @@ async function boot() {
     $('loading').textContent = 'Carregant la plaça…';
     const { applyRealisme } = await import('./game/look-realisme');
     const escenari = params0.get('escenari') === 'parc' ? 'parc' : 'vilanova';
-    canviaTemps = await applyRealisme(scene, params0.get('q') === 'baixa' ? 'baixa' : 'alta', escenari);
+    canviaTemps = await applyRealisme(scene, params0.get('q') === 'baixa' ? 'baixa' : 'alta', escenari, Number(params0.get('escala')) || undefined);
     canviaTemps?.(condicions);
   }
   if (params0.has('fps')) startFps();

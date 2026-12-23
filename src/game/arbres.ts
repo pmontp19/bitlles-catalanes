@@ -1,6 +1,10 @@
 import * as T from 'three';
+import { relleuDeFoto } from './materials-pbr';
 
 type Textures = { bark: T.Texture; leaves: T.Texture; twig: T.Texture };
+/** Llum ambiental de les fulles a `?q=baixa`, on el material (Lambert) no llegeix la sonda. */
+export const llumFulles = { value: new T.Color() };
+
 type Llista = { matrius: T.Matrix4[]; colors: T.Color[] };
 
 // Cada instància representa un manyoc de fulles i té orientació pròpia.
@@ -52,7 +56,7 @@ export function arbres(root: T.Object3D, r: () => number, tex: Textures, baixa: 
     o.position.lerpVectors(a, b, 0.5);
     o.scale.set(radi, dir.length() * 1.08, radi);
     o.quaternion.setFromUnitVectors(amunt, dir.normalize());
-    desa(fusta, new T.Color(0xffebce).multiplyScalar(1.35 + r() * 0.85));
+    desa(fusta, new T.Color(0xefe8dc).multiplyScalar(1.5 + r() * 0.9));
   }
   function brot(grup: Llista, p: T.Vector3, mida: number, to: number) {
     o.position.copy(p);
@@ -142,10 +146,11 @@ export function arbres(root: T.Object3D, r: () => number, tex: Textures, baixa: 
     inst.receiveShadow = true;
     root.add(inst);
   }
+  const escorca = relleuDeFoto(tex.bark, 2.6);
   afegeix(
     fusta,
     new T.CylinderGeometry(0.68, 1, 1, baixa ? 5 : 7, 1, true),
-    new T.MeshStandardMaterial({ map: tex.bark, roughness: 0.94 }),
+    new T.MeshStandardMaterial({ map: tex.bark, normalMap: escorca.normal, roughnessMap: escorca.arm }),
     true,
   );
   const branquillons = document.createElement('canvas');
@@ -169,21 +174,36 @@ export function arbres(root: T.Object3D, r: () => number, tex: Textures, baixa: 
   const mata = manyoc(tex.leaves, false);
   const pi = manyoc(tex.twig, true);
   for (const [grup, map, tint] of [
-    [fulles, mata, 0xb6b8a4],
-    [agulles, pi, 0xd3dbc5],
-    [properes, pi, 0xd3dbc5],
-    [ramells, brots, 0xf5ebdc],
+    [fulles, mata, 0x707f50],
+    [agulles, pi, 0x7a8a5c],
+    [properes, pi, 0x7a8a5c],
+    [ramells, brots, 0xcdb592],
   ] as const) {
-    const material = new T.MeshLambertMaterial({ map, color: tint, side: T.DoubleSide, alphaTest: 0.42 });
+    const opcions = { map, color: tint, side: T.DoubleSide, alphaTest: 0.42 };
+    const material = baixa ? new T.MeshLambertMaterial(opcions) : new T.MeshStandardMaterial({ ...opcions, roughness: .85 });
     // Cada manyoc rep llum de tot el cel. Evita que el revers de les fulles quedi negre.
     material.onBeforeCompile = (shader) => {
+      shader.uniforms.llumFulles = llumFulles;
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 llumFulles;');
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <normal_fragment_begin>',
         `
         #include <normal_fragment_begin>
         normal=normalize(normal*.41+mat3(viewMatrix)*vec3(0.,.77,0.));
       `,
-      );
+      ).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        // Un manyoc de fulles no és una làmina llisa: sense brillantor rasant.
+        material.specularColor *= .4;
+        material.specularF90 = .1;`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #ifdef LAMBERT
+          reflectedLight.indirectDiffuse += llumFulles * diffuseColor.rgb;
+        #endif
+        #if NUM_DIR_LIGHTS > 0
+          // Translucidesa: a contrallum, el sol travessa la fulla i en surt més groga.
+          float darrere = pow(saturate(dot(geometryViewDir, -directionalLights[0].direction)), 3.) * .5 + .05;
+          reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * vec3(.3, .38, .06) * darrere * RECIPROCAL_PI * 1.6;
+        #endif
+      `);
     };
     afegeix(grup, new T.PlaneGeometry(1, 1), material, grup === ramells || grup === properes);
   }
