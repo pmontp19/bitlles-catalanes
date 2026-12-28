@@ -1,3 +1,4 @@
+import { breakdown, feelMode, nextTarget, WoodAttacks } from './game/feel';
 import { ambient, cels, hores, type Ambient } from './game/temps';
 import {
   APOSTA, balanc, compra, diaDe, ENCARRECS_PISTA, INTERES, JORNAL, novaTemporada, potPistaGran, PREU_PISTA, previsio,
@@ -49,6 +50,10 @@ let scene: GameScene;
 let field: Field;
 let tensio = new Tentineig();
 const movimentReduit = matchMedia('(prefers-reduced-motion: reduce)');
+const feel = feelMode(new URLSearchParams(location.search).get('feel'));
+hud.root.dataset.feel = feel;
+const placa = feel === 'placa';
+let attacks = new WoodAttacks();
 const swipe = new SwipeInput(stage);
 const fx = new GestFx($<HTMLCanvasElement>('fx'));
 /** Feedback del gest: última previsió (es deixa atenuada durant el vol) i esglaó de força (per a la vibració). */
@@ -697,6 +702,7 @@ function tiradaSettled() {
   S.log.push({ down: [...down], used: S.used.length });
   apunta((i) => ambTirada(i, S.log[S.log.length - 1]));
   S.phase = 'result';
+  hud.goal.hidden = true;
   showResult(r);
   if (S.mode === 'duel') return duel.anota(r);
   hud.score.textContent = String(partidaScore(S.partida));
@@ -719,14 +725,21 @@ function tiradaSettled() {
 function showResult(r: TiradaResult) {
   const big = r.label === 'bitlla' || r.label === 'bitlla d\'or';
   const title = r.label === 'bitlla d\'or' ? 'Bitlla d\'or!' : r.label === 'bitlla' ? 'Bitlla!' : r.label === 'llenya' ? 'Llenya' : r.knocked === 0 ? 'Res' : `${r.knocked} ${r.knocked === 1 ? 'bitlla' : 'bitlles'}`;
-  const extra = [
+  const hasNext = S.tirada + 1 < (S.mode === 'campanya' ? TIRADES_PER_RONDA : TOTAL_TIRADES);
+  const extra = feel !== 'base' ? breakdown(r, hasNext) : [
     `+${r.total}`,
     r.bitllaOr ? 'pubilla dreta ×2' : '',
     r.multiplier > 1 ? `×${r.multiplier} bitllots estalviats` : '',
-    r.saved ? `${r.saved} estalviat${r.saved > 1 ? 's' : ''} → ×${1 + 0.5 * r.saved} a la següent` : '',
+    r.saved && hasNext ? `${r.saved} estalviat${r.saved > 1 ? 's' : ''} → ×${1 + 0.5 * r.saved} a la següent` : '',
   ].filter(Boolean).join(' · ');
-  hud.toast.innerHTML = `<b>${title}</b><small>${extra}</small>`;
+  const headline = feel === 'base' ? title : `${title} · +${r.total}`;
+  hud.toast.innerHTML = `<b>${headline}</b>${extra ? `<small>${extra}</small>` : ''}`;
   hud.toast.className = `toast show ${big ? 'big' : ''}`;
+  if (placa) {
+    if (r.bitllaOr) aplaudiments();
+    if (big) vibrate(r.bitllaOr ? [24, 55, 36] : 24);
+    return;
+  }
   if (big && tensio.activat) aplaudiments();
   if (big) { cheer(r.bitllaOr); vibrate([30, 60, 30, 60, 60]); }
 }
@@ -831,6 +844,7 @@ function plant(distance: number, present: boolean[], wind: number) {
   hud.root.classList.toggle('duel', S.mode === 'duel');
   hud.wind.hidden = Math.abs(wind) < 0.05;
   hud.wind.textContent = wind > 0 ? `Vent → ${(wind * 10).toFixed(0)}` : `← ${(-wind * 10).toFixed(0)} Vent`;
+  if (feel === 'ofici' && !hud.wind.hidden) hud.wind.textContent += ' · Guia sense vent';
   renderPins();
 }
 
@@ -840,7 +854,17 @@ function toAim() {
   botoPausa.disabled = false;
   const next = S.hand.findIndex((_, i) => !S.used.includes(i));
   if (S.used.includes(S.selected) || S.selected < 0) S.selected = next;
-  hud.hint.textContent = 'Arrossega cap amunt i deixa anar';
+  const coach = feel === 'ofici' && S.mode !== 'tutorial';
+  fx.previous = coach ? S.inputs.at(-1)?.power : undefined;
+  hud.hint.textContent = coach && S.used.length
+    ? nextTarget(field.down(), S.pubilla)
+    : 'Arrossega cap amunt i deixa anar';
+  if (coach && S.mode === 'campanya' && acceptat) {
+    const need = previsio(camp, campGran).objectiu - partidaScore(S.partida);
+    hud.goal.hidden = false;
+    hud.goal.textContent = need === 1 ? 'Encàrrec · Falta 1 punt' : need > 0 ? `Encàrrec · Falten ${need} punts` : 'Encàrrec assolit';
+  }
+
   hud.hint.hidden = false;
   hud.readout.hidden = true;
   const m = S.mode === 'tutorial' ? 1 : S.partida.nextMultiplier;
@@ -912,7 +936,7 @@ swipe.onMove = (g, path) => {
   fx.update(path, pred.zona, g.spin, g.power, franjaBona(g, spec));
   // Vibració suau a cada esglaó de força i una mica més forta en entrar a la zona bona.
   const esglao = Math.floor(g.power * 10);
-  if (esglao !== gest.esglao) { if (gest.esglao >= 0) vibrate(4); gest.esglao = esglao; }
+  if (!placa && esglao !== gest.esglao) { if (gest.esglao >= 0) vibrate(4); gest.esglao = esglao; }
   if (pred.zona === 'be' && gest.zona !== 'be') vibrate(16);
   gest.zona = pred.zona;
 };
@@ -931,7 +955,8 @@ swipe.onRelease = (input) => {
   S.inputs.push(input);
   S.phase = 'flight';
   S.acc = 0;
-  S.slowBudget = movimentReduit.matches ? 0 : 0.45;
+  if (placa) attacks = new WoodAttacks();
+  S.slowBudget = movimentReduit.matches || placa ? 0 : 0.45;
   S.timeScale = 1;
   tensio = new Tentineig();
   S.clubWasAir = true;
@@ -988,16 +1013,28 @@ function frame(now: number) {
     if (wobble >= 0) S.slowBudget -= dt;
     // El recompte queda fix mentre apuntem o mostrem el resultat.
     if (S.phase === 'flight') S.acc += dt * S.timeScale;
-    let n = 0;
+    let n = 0, strongest = 0;
     while (S.phase === 'flight' && S.acc >= STEP && n < 10 && !field.settled()) {
       field.step();
+      if (placa) field.pins.forEach((pin, i) => {
+        const prev = S.lastPinPos[i];
+        if (!pin || !prev) return;
+        const p = pin.translation();
+        const speed = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) / STEP;
+        S.lastPinPos[i] = p;
+        const strength = attacks.sample(i, speed);
+        if (strength) knock(strength, 1 + i * .04, p.x);
+        strongest = Math.max(strongest, strength);
+      });
       S.acc -= STEP;
       n++;
     }
 
     // Cops: so i vibració quan una bitlla es posa en moviment de cop.
     const ps = field.pinStates();
-    ps.forEach((p, i) => {
+    const pulse = attacks.pulse(field.time, strongest);
+    if (pulse) vibrate(pulse);
+    if (!placa) ps.forEach((p, i) => {
       const prev = S.lastPinPos[i];
       if (!p || !prev || !n) return;
       const v = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) / (n * STEP);
@@ -1017,14 +1054,15 @@ function frame(now: number) {
     }
 
     scene.sync(ps, clubs, S.pubilla, field.down(), S.t);
-    const suspens = S.phase === 'flight' && !field.settled() ? tensio.actualitza(field.tilts(), field.time) : null;
+    const suspens = !placa && S.phase === 'flight' && !field.settled() ? tensio.actualitza(field.tilts(), field.time) : null;
     if (suspens?.batec) {
       batec(suspens.intensitat);
       vibrate(12);
     }
     const detall = suspens && !movimentReduit.matches ? ps[suspens.index] : null;
     const camMode = S.phase === 'aim' ? 'aim' : !detall && club && club.z > 2.2 ? 'follow' : 'pins';
-    scene.updateCamera(camMode, club, dt, false, detall);
+    // Plaça manté l'eix del tir i deixa que el moviment de les bitlles expliqui el cop.
+    scene.updateCamera(placa && movimentReduit.matches ? 'aim' : camMode, club, dt, false, detall, placa);
 
     // Transportador.
     if (wobble >= 0 && ps[wobble]) {

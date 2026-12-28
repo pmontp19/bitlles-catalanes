@@ -10,6 +10,7 @@ const COLOR: Record<Zona, string> = { curt: '#7fb2ff', be: '#3ecf6e', llarg: '#f
 const TEXT: Record<Zona, string> = { curt: 'curt', be: 'bé!', llarg: 'llarg' };
 
 export class GestFx {
+  previous?: number;
   private ctx: CanvasRenderingContext2D;
   private path: Pt[] = [];
   private zona: Zona = 'curt';
@@ -113,6 +114,14 @@ export class GestFx {
         c.fillRect(gx - gw / 2, y, gw, h);
         c.fillStyle = '#fffaf0';
         for (const vora of [y, y + h]) c.fillRect(gx - gw / 2 - 3, vora - 1, gw + 6, 2);
+      }
+      if (this.previous !== undefined) {
+        const y = gy + gh * (1 - this.previous);
+        const x = gx + side * 16;
+        c.fillStyle = '#172d23';
+        c.beginPath(); c.moveTo(x - side * 6, y); c.lineTo(x + side * 4, y - 6);
+        c.lineTo(x + side * 4, y + 6); c.closePath();
+        c.lineWidth = 2; c.strokeStyle = '#fffaf0'; c.stroke(); c.fill();
       }
       // El cursor marca la força exacta fins i tot sobre la franja del mateix color.
       const nivell = gy + gh - fh;
