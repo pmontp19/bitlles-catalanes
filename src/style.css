@@ -308,3 +308,22 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .duel-acta.guanya .duel-cap { color: var(--enamel); }
 .ambient .rebot { display:flex; align-items:center; gap:6px; font:600 14px var(--ui); cursor:pointer; }
 .ambient .rebot input { width:18px; height:18px; accent-color:#78502d; }
+
+/* Proves de sensació de joc. El resultat deixa lliure la plantada. */
+#hud:is([data-feel="ofici"], [data-feel="placa"]) .toast {
+  top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 99px);
+  margin: auto; width: fit-content; max-width: 94%; padding: 8px 14px;
+  background: var(--slate); color: var(--chalk); border-radius: 10px;
+  transform: translateY(5px); transition: opacity .16s, transform .2s ease-out;
+}
+#hud:not([data-feel="base"]) .toast.show { transform: none; }
+#hud:not([data-feel="base"]) .toast b { font-size: clamp(18px, 5vw, 26px); text-shadow: none; }
+#hud:not([data-feel="base"]) .toast.big b { color: var(--gold); }
+#hud:not([data-feel="base"]) .toast small { background: none; margin: 3px 0 0; padding: 0; }
+#hud[data-feel="ofici"] .hint {
+  animation: none; opacity: 1; background: var(--glass); margin: auto;
+  padding: 5px 10px; border-radius: 9px; width: fit-content; max-width: 94%;
+}
+@media (prefers-reduced-motion: reduce) {
+  #hud:is([data-feel="ofici"], [data-feel="placa"]) .toast { transition: none; }
+}

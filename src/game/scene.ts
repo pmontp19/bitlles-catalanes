@@ -387,7 +387,7 @@ export class GameScene {
   }
 
   /** Càmera: `aim` darrere la línia, `follow` darrere del bitllot, `pins` a prop de la plantada. */
-  updateCamera(mode: CameraMode, club: BodyState | undefined, dt: number, snap = false, detall?: BodyState | null) {
+  updateCamera(mode: CameraMode, club: BodyState | undefined, dt: number, snap = false, detall?: BodyState | null, frontal = false) {
     this.mode = mode;
     const d = this.distance;
     const pos = new THREE.Vector3();
@@ -396,7 +396,7 @@ export class GameScene {
     else if (mode === 'follow' && club) {
       // Comencem a obrir l'angle abans del contacte per separar les dues fileres.
       const entrada = 1 - THREE.MathUtils.smoothstep(club.z, 2.2, 4.5);
-      pos.set(club.x * .6 + .23 * entrada, Math.max(.9, club.y + .55), club.z + 2.4 - entrada);
+      pos.set(frontal ? club.x * .25 : club.x * .6 + .23 * entrada, Math.max(.9, club.y + .55), club.z + 2.4 - entrada);
       look.set(club.x * .45, .2, Math.min(club.z - 3, -.1));
     } else if (detall) {
       // Enquadra tota la bitlla, amb marge perquè pugui caure cap a qualsevol costat.
@@ -405,7 +405,8 @@ export class GameScene {
     } else {
       // Esperem que el bitllot entri al quadre abans de completar el desplaçament lateral.
       const entrada = club ? THREE.MathUtils.smoothstep(club.z, .55, 2.2) : 0;
-      pos.set(1.02 - .57 * entrada, .78, 1.85);
+      if (frontal) pos.set(.24, 1.08, 2.05);
+      else pos.set(1.02 - .57 * entrada, .78, 1.85);
       if (club) look.x = club.x * .45 * entrada;
     }
     const k = snap ? 1 : 1 - Math.exp(-dt * (mode === 'follow' ? 6 : mode === 'pins' && !detall ? 5.7 : 3));

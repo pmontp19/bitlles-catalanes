@@ -1,0 +1,67 @@
+[
+  {
+    "input": {
+      "aim": 0.007489617718697915,
+      "power": 0.7202380952380952,
+      "spin": 0,
+      "valid": true
+    },
+    "pins": "011111",
+    "phase": "result",
+    "sim": 4.292,
+    "calls": 4,
+    "text": "Bitlla d'or! · +20\nPubilla dreta ×2 · Següent ×2"
+  },
+  {
+    "input": {
+      "aim": 0.015077619183885328,
+      "power": 0.7142857142857143,
+      "spin": 0,
+      "valid": true
+    },
+    "pins": "111111",
+    "phase": "result",
+    "sim": 4.858,
+    "calls": 3,
+    "text": "Llenya · +12\nCap dreta · Bonus ×2"
+  },
+  {
+    "input": {
+      "aim": 0,
+      "power": 0.7023809523809523,
+      "spin": 0,
+      "valid": true
+    },
+    "pins": "110011",
+    "phase": "aim",
+    "sim": 2.933,
+    "calls": 3,
+    "text": "Arrossega cap amunt i deixa anar"
+  },
+  {
+    "input": {
+      "aim": 0.4523972989608085,
+      "power": 0.5535714285714286,
+      "spin": 0,
+      "valid": true
+    },
+    "pins": "110011",
+    "phase": "aim",
+    "sim": 6.317,
+    "calls": 1,
+    "text": "Arrossega cap amunt i deixa anar"
+  },
+  {
+    "input": {
+      "aim": 0,
+      "power": 0.761904761904762,
+      "spin": 0,
+      "valid": true
+    },
+    "pins": "110011",
+    "phase": "result",
+    "sim": 9.7,
+    "calls": 3,
+    "text": "4 bitlles · +4"
+  }
+]
