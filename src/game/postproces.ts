@@ -168,9 +168,16 @@ void main() {
       // Terra xop: reflexos a l'espai de pantalla. A les basses, nets; a la resta, una pel·lícula trencada.
       float bassa = basses( M.xz );
       vec3 V = normalize( mat3( cam ) * P );
-      float o = 90. * length( fract( M.xz * 2.3 ) - .5 ) - temps * 14.;
+      // Cada gota inicia un cercle en un instant diferent i es dissipa abans de la vora.
+      vec2 cell = M.xz * 2.3;
+      vec2 rGota = fract( cell ) - .5;
+      float edat = fract( temps * 1.6 + bSoroll( floor( cell ) ) );
+      float radi = length( rGota );
+      float front = radi - .43 * edat;
+      float onaGota = sin( 70. * front ) * exp( -150. * front * front ) * ( 1. - edat )
+        * smoothstep( 0., .1, edat ) * ( 1. - smoothstep( .42, .5, radi ) );
       vec2 ona = ( vec2( bSoroll( M.xz * 34. + temps * 2.2 ), bSoroll( M.zx * 34. - temps * 1.9 ) ) - .5 ) * .028
-        + sin( o ) * .006 * normalize( fract( M.xz * 2.3 ) - .5 );
+        + onaGota * .024 * rGota / max( radi, .001 );
       vec2 gra = ( vec2( bSoroll( M.xz * 160. ), bSoroll( M.zx * 160. ) ) - .5 ) * .22;
       vec3 N = normalize( vec3( 0., 1., 0. ) + vec3( mix( gra, ona, bassa ), 0. ).xzy );
       vec3 R = mat3( camInv ) * reflect( V, N );

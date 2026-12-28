@@ -113,6 +113,7 @@ function closeCard() { overlay.hidden = true; overlay.innerHTML = ''; }
 const paramsAmbient = new URLSearchParams(location.search);
 let condicions = ambient(paramsAmbient.get('hora') ?? store.get('vilanova-hora'),
   paramsAmbient.get('temps') ?? store.get('vilanova-temps'));
+condicions.rebot = store.get('vilanova-rebot') !== '0';
 let canviaTemps: ((a: Ambient) => void) | undefined;
 
 function triaTemps() {
@@ -143,11 +144,12 @@ function triaTemps() {
   };
   const tria = () => {
     const [, hora, temps] = Array.from(overlay.querySelectorAll('select'));
-    return ambient(hora.value, temps.value);
+    return { ...ambient(hora.value, temps.value), rebot: ($('rebot') as HTMLInputElement).checked };
   };
   const sortir = (desa: boolean) => {
     if (desa) {
       condicions = tria();
+      store.set('vilanova-rebot', condicions.rebot ? '1' : '0');
       store.set('vilanova-hora', condicions.hora);
       store.set('vilanova-temps', condicions.temps);
     }
@@ -160,13 +162,15 @@ function triaTemps() {
   card(`<label class="vista-temps">Vilanova
     <select id="vista">${opcions({pista:'Pista',fons:'Pèrgola',xurreria:'Xurreria',passeig:'Passeig'},'pista')}</select></label>
     <div class="tria-temps"><label>Hora<select id="hora">${opcions(hores,condicions.hora)}</select></label>
-    <label>Temps<select id="temps">${opcions(cels,condicions.temps)}</select></label></div>`,
+    <label>Temps<select id="temps">${opcions(cels,condicions.temps)}</select></label></div>
+    <label class="rebot"><input id="rebot" type="checkbox" ${condicions.rebot ? 'checked' : ''}> Llum reflectida pel sauló</label>`,
     [{label:'Aplica',primary:true,onClick:()=>sortir(true)}, {label:'Cancel·la',flat:true,onClick:()=>sortir(false)}]);
   overlay.classList.add('ambient');
   overlay.querySelectorAll('select').forEach(el => el.addEventListener('change', () => {
     if (el.id === 'vista') mostra();
     else canviaTemps?.(tria());
   }));
+  $('rebot').addEventListener('change', () => canviaTemps?.(tria()));
   addEventListener('resize', mostra);
   mostra();
 }
@@ -999,7 +1003,7 @@ function frame(now: number) {
       const v = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) / (n * STEP);
       if (v > 0.6 && (prev.v ?? 0) < 0.25) {
         const intensitat = Math.min(1, v / 3);
-        knock(intensitat, 1 + i * 0.04);
+        knock(intensitat, 1 + i * 0.04, p.x);
         vibrate(Math.round(5 + intensitat * 10));
       }
       S.lastPinPos[i] = { x: p.x, y: p.y, z: p.z, v };

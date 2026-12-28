@@ -59,12 +59,17 @@ function mostra(audio: AudioContext, tipus: 'fusta' | 'saulo' | 'aire') {
   return buffer;
 }
 
-function reprodueix(audio: AudioContext, mostra: AudioBuffer, volum: number, velocitat: number, t: number) {
+function reprodueix(audio: AudioContext, mostra: AudioBuffer, volum: number, velocitat: number, t: number, x = 0) {
   const font = audio.createBufferSource(), gain = audio.createGain();
   font.buffer = mostra;
   font.playbackRate.value = velocitat;
   gain.gain.value = volum;
-  font.connect(gain).connect(sortida);
+  font.connect(gain);
+  if (x && audio.createStereoPanner) {
+    const pan = audio.createStereoPanner();
+    pan.pan.value = Math.tanh(x * 2.4) * .75;
+    gain.connect(pan).connect(sortida);
+  } else gain.connect(sortida);
   font.start(t);
 }
 
@@ -77,14 +82,14 @@ export function caiguda(forca: number) {
 }
 
 /** Intensitat del cop de 0 a 1. Cada bitlla té un to propi. */
-export function knock(hard = 0.5, pitch = 1) {
+export function knock(hard = 0.5, pitch = 1, x = 0) {
   if (!ctx) return;
   const t = ctx.currentTime;
   const variacio = 0.97 + Math.random() * 0.06;
   // Separa els atacs coincidents en un mateix fotograma i deixa marge a la mescla.
   const seguit = t - ultimCop < 0.04;
   ultimCop = Math.max(t, ultimCop + 0.009);
-  reprodueix(ctx, fusta, (0.16 + hard * 0.54) * (seguit ? 0.72 : 1), pitch * variacio, ultimCop);
+  reprodueix(ctx, fusta, (0.16 + hard * 0.54) * (seguit ? 0.72 : 1), pitch * variacio, ultimCop, x);
 }
 
 export function vibrate(pattern: number | number[]) {

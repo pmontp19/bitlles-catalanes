@@ -1,3 +1,4 @@
+import { rebotSaulo } from './llum-saulo';
 // Estètica "realisme": il·luminació d'una foto HDR real, materials PBR (fusta, terra, ferro),
 // fons fotogràfic projectat a terra, còdols i pols. Els shaders comuns són a `materials-pbr.ts`, la llum indirecta
 // a `sonda.ts` i el postprocessat (TAA, oclusió, resplendor, moviment...) a `postproces.ts`.
@@ -390,6 +391,8 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
       roughness: 0.8, metalness: 0, clearcoat: vilanova ? .12 : .35, clearcoatRoughness: 0.45,
     });
   });
+  const rebot = rebotSaulo();
+  if (vilanova) pinMats.forEach(rebot.aplica);
   gs.pinMatFor = (i) => pinMats[i % pinMats.length];
   gs.pinGeo = peça(model.scene, 'Bitlla');
   gs.clubGeo = peça(model.scene, 'Bitllot');
@@ -408,10 +411,11 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
   gs.clubMatFor = (color) => {
     const tint = color === BITLLOTS.boix.color ? new THREE.Color(1.65, 1.47, 1.15)
       : color === BITLLOTS.alzina.color ? new THREE.Color(.85, .62, .48) : new THREE.Color(1.16, .97, .81);
-    return new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       vertexColors: true, map: clubTexture(wD, color), normalMap: wN, normalScale: new THREE.Vector2(.75, .75),
       roughnessMap: wA, roughness: .93, color: tint,
     });
+    return vilanova ? rebot.aplica(mat) : mat;
   };
 
   // ---- Còdols ----
@@ -550,7 +554,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     for (const m of [groundMat, pebbles.material, ...pinMats, gs.ringMat]) rebOmbraLlunyana(m as THREE.Material);
     const { clubMatFor } = gs;
     gs.clubMatFor = (color) => rebOmbraLlunyana(clubMatFor(color));
-    actualitza = atmosfera(gs, groundMat, focus, !alta, panorama, clima, llunyana);
+    actualitza = atmosfera(gs, groundMat, focus, !alta, panorama, clima, llunyana, rebot.flux);
   }
 
   if (alta) {

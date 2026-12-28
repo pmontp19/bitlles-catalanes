@@ -14,13 +14,16 @@ const fs = require('node:fs');
     p.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await p.goto((process.argv[2] || 'http://localhost:4173/') + '?q=baixa');
+    await p.goto((process.argv[2] || 'http://localhost:4173/') + '?q=' + (process.env.QUALITAT || 'baixa'));
     const obre = () => p.getByText('Hora i temps').click();
     await obre();
     await p.selectOption('#hora', 'nit');
+    await p.uncheck('#rebot');
     await p.getByText('Cancel·la').click();
     await obre();
     assert.equal(await p.inputValue('#hora'), 'tarda');
+    assert.equal(await p.isChecked('#rebot'), true);
+    await p.uncheck('#rebot');
     for (const [hora, temps] of [
       ['mati', 'boira'],
       ['migdia', 'sol'],
@@ -45,6 +48,7 @@ const fs = require('node:fs');
     await obre();
     assert.equal(await p.inputValue('#hora'), 'nit');
     assert.equal(await p.inputValue('#temps'), 'pluja');
+    assert.equal(await p.isChecked('#rebot'), false);
     await p.getByText('Aplica').click();
     await p.getByText('Partida ràpida').click();
     await p.click('[data-k="torcat"]');

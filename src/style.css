@@ -306,3 +306,5 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .duel-cap h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; font: 700 20px var(--sign); }
 .duel-cap b { font: 700 34px/1 var(--hand); }
 .duel-acta.guanya .duel-cap { color: var(--enamel); }
+.ambient .rebot { display:flex; align-items:center; gap:6px; font:600 14px var(--ui); cursor:pointer; }
+.ambient .rebot input { width:18px; height:18px; accent-color:#78502d; }
