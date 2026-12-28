@@ -25,6 +25,7 @@ export function atmosfera(
   panorama: T.Texture,
   clima: Clima,
   ombraLlunyana: (sol: T.Vector3, forca: number) => void,
+  flux: { value: T.Color },
 ) {
   const { scene, sun, hemi } = gs;
   const fotografia = creaSonda(gs, baixa);
@@ -150,7 +151,7 @@ export function atmosfera(
     scene.add(llum, llum.target);
     return llum;
   });
-  return ({ hora, temps }: Ambient) => {
+  return ({ hora, temps, rebot: actiu = true }: Ambient) => {
     const l = llum[hora],
       nit = hora === 'nit',
       vespre = hora === 'vespre',
@@ -199,6 +200,10 @@ export function atmosfera(
     // Llum que torna el sauló: albedo (~0,4) per la suma del cel i el sol segons la seva alçada.
     const rebot = new T.Color(.42, .33, .25).multiply(sun.color.clone()
       .multiplyScalar(sun.intensity * u.sol.value.y / Math.PI).add(u.baix.value.clone().multiplyScalar(.45)));
+    // Complement local de la sonda per a la fusta que passa a prop del terra.
+    flux.value.copy(rebot)
+      .add(new T.Color(0xffebc9).multiplyScalar(nit ? .38 : vespre ? .09 : 0))
+      .multiplyScalar(actiu ? (plou ? .45 : 1) : 0);
     fotografia(cel, [gotes, ...gs.efimers()], rebot);
     u.sonda.value = 0;
     hemi.intensity = nit ? .16 : .1;
