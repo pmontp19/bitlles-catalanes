@@ -84,7 +84,8 @@ export function llegeixIntent(raw: string | null, date: string): Intent | null {
 }
 
 /** Partida del dia ja acabada (`diaria:<data>`). */
-export type DiariaGuardada = { partida: Partida; log: TiradaEnviada[]; enviada?: boolean; rank?: number; count?: number };
+export type EstatDiaria = 'enviant' | 'enviada' | 'ajornada' | 'error' | 'caducada';
+export type DiariaGuardada = { partida: Partida; log: TiradaEnviada[]; enviada?: boolean; estat?: EstatDiaria; rank?: number; count?: number };
 
 export function llegeixAcabada(raw: string | null): DiariaGuardada | null {
   const g = parse(raw);

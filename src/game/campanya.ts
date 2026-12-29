@@ -112,7 +112,7 @@ export function compra(c: Campanya, tria: BitllotKind | 'llenya' | 'pista') {
   if (tria === 'llenya') next.estoc = 1;
   else if (tria === 'pista') {
     next.pista = true;
-    next.cronica = [...c.cronica, 'J' + c.jornada + ' · Has pagat el camp federat (' + THROW_DISTANCE.masculina + ' m) per ' +
+    next.cronica = [...c.cronica, 'J' + c.jornada + ' · Has pagat el camp federat (' + String(THROW_DISTANCE.masculina).replace('.', ',') + ' m) per ' +
       PREU_PISTA + ' ptes.'].slice(-12);
   } else next.estat[tria] = 100;
   return next;

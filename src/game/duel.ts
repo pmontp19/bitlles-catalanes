@@ -1,6 +1,6 @@
 // Partida local per a dos jugadors, passant-se el mòbil: ordre dels torns, estat de cadascú i resultat.
 // Pur: sense DOM, física ni desat. Els dos juguen la tirada i amb les mateixes condicions (pubilla i vent).
-import { ALL_BITLLOTS, newPartida, partidaScore, pushResult, TOTAL_TIRADES, type BitllotKind, type Partida, type TiradaResult } from './rules';
+import { ALL_BITLLOTS, newPartida, partidaScore, pushResult, scoreTirada, TOTAL_TIRADES, type BitllotKind, type Partida, type TiradaResult } from './rules';
 import { TIRADES_PER_RONDA } from './constants';
 
 export type Index = 0 | 1;
@@ -38,14 +38,26 @@ export const anotaTirada = (d: Duel, r: TiradaResult) => (acabat(d) ? d : canvia
 
 export const totals = (d: Duel): [number, number] => [partidaScore(d.jugadors[0].partida), partidaScore(d.jugadors[1].partida)];
 
+/** Puntuacions possibles en una tirada amb el multiplicador donat, derivades de `scoreTirada`. */
+function puntuacionsPossibles(multiplier: number): number[] {
+  const mk = (n: number) => Array.from({ length: 6 }, (_, k) => k < n);
+  const base = [0, 1, 2, 3, 4, 6].map((n) => scoreTirada(mk(n), null, 3, multiplier).total);
+  const bitlla = scoreTirada(mk(5), null, 3, multiplier).total;
+  const or = scoreTirada(mk(5), 5, 3, multiplier).total;
+  return [...new Set([...base, bitlla, or])].sort((a, b) => a - b);
+}
+
 export function estatRelleu(d: Duel) {
   const i = jugadorDelTorn(d);
   const { nextMultiplier } = d.jugadors[i].partida;
   const finalResponse = tiradaDelTorn(d) === TOTAL_TIRADES - 1 && i === 1;
   const [a, b] = totals(d);
   const gap = a - b;
-  const gapToTie = finalResponse && gap > 0 && gap <= Math.round(20 * nextMultiplier) ? gap : null;
-  return { nextMultiplier, finalResponse, gapToTie };
+  if (!finalResponse || gap <= 0) return { nextMultiplier, finalResponse, gapToTie: null as number | null, minToWin: null as number | null };
+  const possibles = puntuacionsPossibles(nextMultiplier);
+  if (possibles.includes(gap)) return { nextMultiplier, finalResponse, gapToTie: gap, minToWin: null as number | null };
+  const minToWin = possibles.find((p) => p > gap) ?? null;
+  return { nextMultiplier, finalResponse, gapToTie: null as number | null, minToWin };
 }
 
 /** Índex del guanyador, o `null` si hi ha empat. */

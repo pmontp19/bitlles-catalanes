@@ -58,7 +58,7 @@ describe('relleu', () => {
     let d = nouDuel(['Anna', 'Biel']);
     for (let i = 0; i < 4; i++) d = juga(d, 0);
     d = juga(d, 5, 1);
-    expect(estatRelleu(d)).toEqual({ nextMultiplier: 1, finalResponse: false, gapToTie: null });
+    expect(estatRelleu(d)).toEqual({ nextMultiplier: 1, finalResponse: false, gapToTie: null, minToWin: null });
     d = juga(d, 5, 2);
     expect(estatRelleu(d).nextMultiplier).toBe(2);
     d = triaBanqueta(d, 'boix');
@@ -68,15 +68,32 @@ describe('relleu', () => {
   });
 
   it.each([
-    // Bitlles d'Anna, bitllots usats per Biel a la vuitena, diferència anunciada
-    [3, 3, 20], [4, 3, null], [4, 2, 30], [5, 2, null], [5, 1, 40], [1, 3, null], [0, 3, null],
-  ])('última resposta amb %i bitlles i %i bitllots: %s', (bitlles, usats, gapToTie) => {
+    // Bitlles d'Anna, bitllots usats per Biel a la vuitena, empat exacte, mínim per guanyar
+    [3, 3, 20, null], [4, 3, null, null], [4, 2, 30, null], [5, 2, null, null], [5, 1, 40, null], [1, 3, null, null], [0, 3, null, null],
+  ])('última resposta amb %i bitlles i %i bitllots: empat=%s guanya=%s', (bitlles, usats, gapToTie, minToWin) => {
     let d = nouDuel(['Anna', 'Biel']);
     for (let i = 0; i < 8; i++) {
       d = juga(d, i < bitlles! ? 5 : 0);
       d = i === 7 ? juga(d, 5, usats!) : juga(d, 0);
     }
     expect(estatRelleu(d).finalResponse).toBe(false);
-    expect(estatRelleu(juga(d, 0))).toMatchObject({ finalResponse: true, gapToTie });
+    expect(estatRelleu(juga(d, 0))).toMatchObject({ finalResponse: true, gapToTie, minToWin });
+  });
+
+  it('no promet empats impossibles per puntuació discreta i proposa el mínim per guanyar', () => {
+    // Dèficit de 7 punts sense multiplicador: 7 no existeix (0,1,2,3,4,6,10,20) → calen 10 per guanyar.
+    let d = nouDuel(['Anna', 'Biel']);
+    for (let i = 0; i < 7; i++) { d = juga(d, 0); d = juga(d, 0); }
+    d = juga(d, 4); d = juga(d, 0); // Anna 4, Biel 0
+    d = juga(d, 3); // Anna 7, Biel 0 (darrera resposta de Biel sense bonus)
+    expect(estatRelleu(d)).toEqual({ nextMultiplier: 1, finalResponse: true, gapToTie: null, minToWin: 10 });
+
+    // Dèficit imparell (7 punts) amb ×2: tots els totals són parells (0,2,4,6,8,12,20,40) → amb 8 guanyes.
+    let d2 = nouDuel(['Anna', 'Biel']);
+    for (let i = 0; i < 6; i++) { d2 = juga(d2, 0); d2 = juga(d2, 0); }
+    d2 = juga(d2, 6); d2 = juga(d2, 0); // Anna 6, Biel 0
+    d2 = juga(d2, 5); d2 = juga(d2, 5, 1); // Anna 16, Biel 10 (×2 següent)
+    d2 = juga(d2, 1); // Anna 17, Biel 10 → dèficit 7 amb ×2
+    expect(estatRelleu(d2)).toEqual({ nextMultiplier: 2, finalResponse: true, gapToTie: null, minToWin: 8 });
   });
 });
