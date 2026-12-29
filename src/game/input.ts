@@ -30,33 +30,40 @@ export function gestureToInput(path: Pt[], screenH: number): (ThrowInput & { val
 
 export class SwipeInput {
   private path: Pt[] = [];
-  private active = false;
+  private pointerId: number | null = null;
   enabled = false;
+  onStart: (pt: Pt) => void = () => {};
   onMove: (input: ThrowInput & { valid: boolean }, path: Pt[]) => void = () => {};
   onRelease: (input: ThrowInput) => void = () => {};
   onCancel: () => void = () => {};
 
   constructor(el: HTMLElement) {
     el.addEventListener('pointerdown', (e) => {
-      if (!this.enabled || e.button > 0) return;
-      this.active = true;
+      if (!this.enabled || this.pointerId !== null || e.button > 0) return;
+      this.pointerId = e.pointerId;
       this.path = [{ x: e.clientX, y: e.clientY }];
       el.setPointerCapture(e.pointerId);
+      this.onStart(this.path[0]);
     });
     el.addEventListener('pointermove', (e) => {
-      if (!this.active) return;
+      if (e.pointerId !== this.pointerId) return;
       this.path.push({ x: e.clientX, y: e.clientY });
       this.onMove(gestureToInput(this.path, el.clientHeight), this.path);
     });
     const end = (e: PointerEvent) => {
-      if (!this.active) return;
-      this.active = false;
+      if (e.pointerId !== this.pointerId) return;
+      this.pointerId = null;
       this.path.push({ x: e.clientX, y: e.clientY });
       const g = gestureToInput(this.path, el.clientHeight);
       if (g.valid && this.enabled) this.onRelease(g);
       else this.onCancel();
     };
     el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', () => { this.active = false; this.onCancel(); });
+    el.addEventListener('pointercancel', (e) => {
+      if (e.pointerId !== this.pointerId) return;
+      this.pointerId = null;
+      this.path = [];
+      this.onCancel();
+    });
   }
 }
