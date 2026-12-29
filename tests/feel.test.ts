@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { breakdown, feelMode, nextTarget, WoodAttacks } from '../src/game/feel';
-import { scoreTirada } from '../src/game/rules';
+import { breakdown, celebracio, feelMode, nextTarget, WoodAttacks } from '../src/game/feel';
+import { Field, initPhysics, STEP } from '../src/game/physics';
+import { THROW_DISTANCE } from '../src/game/constants';
+import { BITLLOTS, scoreTirada } from '../src/game/rules';
 
 describe('Proves de sensació', () => {
   it('són voluntàries', () => {
@@ -41,4 +43,61 @@ describe('Proves de sensació', () => {
     expect(a.pulse(1.1, 0)).toBe(0);
     expect(a.pulse(1.11, .5)).toBe(10);
   });
+});
+
+it('tria una sola celebració i reserva els aplaudiments de plaça per a la pubilla', () => {
+  const down = [false, true, true, true, true, true];
+  const normal = scoreTirada(down, 1, 1);
+  const gold = scoreTirada(down, 0, 1);
+  expect(celebracio(normal, false, false)).toBe('cheer');
+  expect(celebracio(gold, false, false)).toBe('cheer');
+  expect(celebracio(gold, false, true)).toBe('aplaudiments');
+  expect(celebracio(normal, true, true)).toBeNull();
+  expect(celebracio(gold, true, false)).toBe('aplaudiments');
+  expect(celebracio(scoreTirada(down.map(() => true), 0, 1), false, true)).toBeNull();
+});
+
+it('conserva l’atac gradual i només es rearma després de repòs continu', () => {
+  const a = new WoodAttacks();
+  for (const speed of [.1, .4, .6]) expect(a.sample(0, speed)).toBe(0);
+  expect(a.sample(0, 3)).toBe(1);
+  const quiet = Array(Math.ceil(.1 / STEP)).fill(.2);
+  for (let i = 0; i < 10; i++) {
+    for (const speed of [...quiet.slice(1), .25, .4, 1]) expect(a.sample(0, speed)).toBe(0);
+  }
+  for (const speed of [...quiet, .4]) expect(a.sample(0, speed)).toBe(0);
+  expect(a.sample(0, 1.5)).toBe(.5);
+});
+
+it('detecta les bitlles tombades amb els mateixos cops i polsos a 30, 60 i 120 Hz', async () => {
+  await initPhysics();
+  function run(aim: number, hz: number) {
+    const field = new Field(THROW_DISTANCE.infantil);
+    try {
+      field.plant();
+      field.throwClub({ aim, power: .75, spin: 0 }, BITLLOTS.alzina);
+      const attacks = new WoodAttacks(field.pins);
+      const sounds: number[][] = [], pulses: number[][] = [];
+      while (!field.settled()) {
+        for (let i = 0; i < Math.round(1 / (hz * STEP)) && !field.settled(); i++) {
+          field.step();
+          const pulse = attacks.step(field, (strength, pitch, x) => sounds.push([field.time, strength, pitch, x]));
+          if (pulse) pulses.push([field.time, pulse]);
+        }
+      }
+      const down = field.down();
+      expect(down.some(Boolean)).toBe(true);
+      down.forEach((fell, i) => {
+        if (fell) expect(sounds.some(([, , pitch]) => pitch === 1 + i * .04)).toBe(true);
+      });
+      expect(pulses.length).toBeGreaterThan(0);
+      for (let i = 1; i < pulses.length; i++) expect(pulses[i][0] - pulses[i - 1][0]).toBeGreaterThanOrEqual(.085);
+      return { down, sounds, pulses };
+    } finally { field.free(); }
+  }
+  for (const aim of [0, -.15, .15]) {
+    const baseline = run(aim, 120);
+    expect(run(aim, 60)).toEqual(baseline);
+    expect(run(aim, 30)).toEqual(baseline);
+  }
 });
