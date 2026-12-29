@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acabat, anotaTirada, calTriar, guanyador, jugadorDelTorn, ma, nouDuel, tiradaDelTorn, totals, triaBanqueta, type Duel } from '../src/game/duel';
+import { acabat, anotaTirada, calTriar, estatRelleu, guanyador, jugadorDelTorn, ma, nouDuel, tiradaDelTorn, totals, triaBanqueta, type Duel } from '../src/game/duel';
 import { scoreTirada } from '../src/game/rules';
 
 const tomba = (n: number) => Array.from({ length: 6 }, (_, i) => i < n);
@@ -50,5 +50,33 @@ describe('dos jugadors', () => {
     d = juga(juga(d, 2), 0);
     expect(totals(d)).toEqual([6, 6]);
     expect(guanyador(d)).toBeNull();
+  });
+});
+
+describe('relleu', () => {
+  it('manté el bonus de cadascú entre torns i en triar banqueta', () => {
+    let d = nouDuel(['Anna', 'Biel']);
+    for (let i = 0; i < 4; i++) d = juga(d, 0);
+    d = juga(d, 5, 1);
+    expect(estatRelleu(d)).toEqual({ nextMultiplier: 1, finalResponse: false, gapToTie: null });
+    d = juga(d, 5, 2);
+    expect(estatRelleu(d).nextMultiplier).toBe(2);
+    d = triaBanqueta(d, 'boix');
+    expect(estatRelleu(d).nextMultiplier).toBe(2);
+    d = juga(d, 0);
+    expect(estatRelleu(triaBanqueta(d, 'alzina')).nextMultiplier).toBe(1.5);
+  });
+
+  it.each([
+    // Bitlles d'Anna, bitllots usats per Biel a la vuitena, diferència anunciada
+    [3, 3, 20], [4, 3, null], [4, 2, 30], [5, 2, null], [5, 1, 40], [1, 3, null], [0, 3, null],
+  ])('última resposta amb %i bitlles i %i bitllots: %s', (bitlles, usats, gapToTie) => {
+    let d = nouDuel(['Anna', 'Biel']);
+    for (let i = 0; i < 8; i++) {
+      d = juga(d, i < bitlles! ? 5 : 0);
+      d = i === 7 ? juga(d, 5, usats!) : juga(d, 0);
+    }
+    expect(estatRelleu(d).finalResponse).toBe(false);
+    expect(estatRelleu(juga(d, 0))).toMatchObject({ finalResponse: true, gapToTie });
   });
 });

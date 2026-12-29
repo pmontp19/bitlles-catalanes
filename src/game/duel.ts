@@ -37,6 +37,17 @@ export const triaBanqueta = (d: Duel, banqueta: BitllotKind) => canvia(d, (j) =>
 export const anotaTirada = (d: Duel, r: TiradaResult) => (acabat(d) ? d : canvia(d, (j) => ({ ...j, partida: pushResult(j.partida, r) })));
 
 export const totals = (d: Duel): [number, number] => [partidaScore(d.jugadors[0].partida), partidaScore(d.jugadors[1].partida)];
+
+export function estatRelleu(d: Duel) {
+  const i = jugadorDelTorn(d);
+  const { nextMultiplier } = d.jugadors[i].partida;
+  const finalResponse = tiradaDelTorn(d) === TOTAL_TIRADES - 1 && i === 1;
+  const [a, b] = totals(d);
+  const gap = a - b;
+  const gapToTie = finalResponse && gap > 0 && gap <= Math.round(20 * nextMultiplier) ? gap : null;
+  return { nextMultiplier, finalResponse, gapToTie };
+}
+
 /** Índex del guanyador, o `null` si hi ha empat. */
 export function guanyador(d: Duel): Index | null {
   const [a, b] = totals(d);

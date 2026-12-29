@@ -151,3 +151,29 @@ test('les compres compten com a despesa al balanç de la temporada', () => {
   for (let i = 0; i < TEMPORADA; i++) c = balanc(c, true, 30, []);
   expect(c.tancament!.ingressos - c.tancament!.despeses).toBe(c.caixa - 50);
 });
+
+test('les dues jornades de primavera de la segona temporada són de calma', () => {
+  for (const dia of [1, 2]) {
+    const { pla } = previsio({ ...nova(), jornada: TEMPORADA + dia });
+    expect(pla.wind.every(w => Math.abs(w) < 0.05)).toBe(true);
+  }
+});
+
+test('els desats v3 sense millor jornada conserven els comptes sense inventar cap marca', () => {
+  const resum = { jornades: 8, encarrecs: 4, fets: 2, ingressos: 51, despeses: 40 };
+  const tancament = { ...resum, temporada: 1, caixa: 23, pista: false };
+  const antic = { ...nova(), jornada: 9, caixa: 23, tancament };
+  expect(recupera(JSON.stringify(antic))).toEqual(antic);
+  const parcial = { ...nova(), jornada: 5, resum: { ...resum, jornades: 4 } };
+  expect(recupera(JSON.stringify(parcial))).toEqual(parcial);
+});
+
+test('el balanç conserva la millor jornada jugada, fins i tot sense encàrrec', () => {
+  let c = nova();
+  for (let dia = 1; dia <= TEMPORADA; dia++) {
+    c = balanc(c, dia !== 3, dia === 3 ? 31 : 18, []);
+    c = recupera(JSON.stringify(c));
+  }
+  expect(c.tancament?.millor).toEqual({ dia: 3, punts: 31 });
+  expect(c.resum.millor).toBeUndefined();
+});

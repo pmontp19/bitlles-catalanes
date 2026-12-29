@@ -20,7 +20,8 @@ export const PREU_PISTA = 30;
 /** La federació només admet al camp qui ha complert prou encàrrecs. */
 export const ENCARRECS_PISTA = 3;
 
-export type Resum = { fets: number; encarrecs: number; jornades: number; ingressos: number; despeses: number };
+type Comptes = { fets: number; encarrecs: number; jornades: number; ingressos: number; despeses: number };
+export type Resum = Comptes & { millor?: { dia: number; punts: number } };
 export type Tancament = Resum & { temporada: number; caixa: number; pista: boolean };
 const resumNou = (): Resum => ({ fets: 0, encarrecs: 0, jornades: 0, ingressos: 0, despeses: 0 });
 
@@ -40,7 +41,11 @@ export type Campanya = ReturnType<typeof nova>;
 const enter = (n: unknown) => (Number.isSafeInteger(n) && (n as number) >= 0 ? (n as number) : 0);
 function llegeixResum(r: Partial<Resum> | null | undefined): Resum {
   const out = resumNou();
-  for (const k of Object.keys(out) as (keyof Resum)[]) out[k] = enter(r?.[k]);
+  for (const k of Object.keys(out) as (keyof Comptes)[]) out[k] = enter(r?.[k]);
+  const dia = enter(r?.millor?.dia), punts = r?.millor?.punts;
+  if (dia && dia <= TEMPORADA && punts !== undefined && Number.isSafeInteger(punts) && punts >= 0) {
+    out.millor = { dia, punts };
+  }
   return out;
 }
 
@@ -153,6 +158,7 @@ export function balanc(c: Campanya, acceptat: boolean, punts: number, usos: Bitl
   next.cronica = [...c.cronica, anotacio].slice(-12);
 
   const r = next.resum;
+  if (!r.millor || punts > r.millor.punts) r.millor = { dia: diaDe(c.jornada), punts };
   r.jornades++;
   if (acceptat) r.encarrecs++;
   if (fet) { r.fets++; next.complerts++; }
