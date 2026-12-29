@@ -1,7 +1,7 @@
 // Pantalles de la partida per a dos jugadors. No desa res ni envia res al servidor.
 // Els noms els escriu l'usuari: sempre van amb `textContent`, mai dins d'HTML.
 import {
-  acabat, anotaTirada, calTriar, guanyador, jugadorDelTorn, ma, nouDuel, tiradaDelTorn, totals, triaBanqueta,
+  acabat, anotaTirada, calTriar, estatRelleu, guanyador, jugadorDelTorn, ma, nouDuel, tiradaDelTorn, totals, triaBanqueta,
   type Duel, type Jugador,
 } from './game/duel';
 import { netejaAlies } from './game/diaria';
@@ -49,11 +49,14 @@ export function creaDuel(joc: Joc) {
   function relleu() {
     const i = jugadorDelTorn(duel), t = tiradaDelTorn(duel);
     const punts = totals(duel);
+    const { nextMultiplier, gapToTie } = estatRelleu(duel);
     $('hud').hidden = true;
     joc.S.phase = 'card';
     joc.card(`<div class="step">Tirada ${t + 1} de ${TOTAL_TIRADES} · Ronda ${rondaOf(t) + 1}</div>
       <p class="relleu-passa">Passa el mòbil. Li toca a</p><h2 class="relleu-nom"></h2>
-      <div class="relleu-marcador">${punts.map((p, k) => `<div class="${k === i ? 'torn' : ''}"><span></span><b>${p}</b></div>`).join('')}</div>`,
+      <div class="relleu-marcador">${punts.map((p, k) => `<div class="${k === i ? 'torn' : ''}"><span></span><b>${p}</b></div>`).join('')}</div>
+      ${nextMultiplier > 1 ? `<p>Bonus actiu: ×${String(nextMultiplier).replace('.', ',')} pels bitllots estalviats</p>` : ''}
+      ${gapToTie ? `<p>${gapToTie === 1 ? 'Et falta 1 punt' : `Et falten ${gapToTie} punts`} per empatar</p>` : ''}`,
       [{ label: 'Som-hi', primary: true, onClick: juga }], 'note');
     escriu('.relleu-nom', duel.jugadors[i].nom);
     document.querySelectorAll('.relleu-marcador span').forEach((el, k) => { el.textContent = duel.jugadors[k].nom; });

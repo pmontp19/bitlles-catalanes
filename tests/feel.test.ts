@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breakdown, celebracio, feelMode, nextTarget, WoodAttacks } from '../src/game/feel';
+import { breakdown, celebracio, destacatPartida, feelMode, nextTarget, WoodAttacks } from '../src/game/feel';
 import { Field, initPhysics, STEP } from '../src/game/physics';
 import { THROW_DISTANCE } from '../src/game/constants';
 import { BITLLOTS, scoreTirada } from '../src/game/rules';
@@ -100,4 +100,26 @@ it('detecta les bitlles tombades amb els mateixos cops i polsos a 30, 60 i 120 H
     expect(run(aim, 60)).toEqual(baseline);
     expect(run(aim, 30)).toEqual(baseline);
   }
+});
+
+describe('destacat de l’acta', () => {
+  const cinc = [false, true, true, true, true, true];
+  const zero = scoreTirada(Array(6).fill(false), null, 3);
+  const bitlla = scoreTirada(cinc, null, 3);
+  const or = scoreTirada(cinc, 0, 3, 1.5);
+
+  it('omet les partides buides o sense punts', () => {
+    expect(destacatPartida({ results: [], nextMultiplier: 1 })).toBeNull();
+    expect(destacatPartida({ results: [zero], nextMultiplier: 1 })).toBeNull();
+  });
+
+  it('indica la primera màxima amb els punts reals i el tipus de bitlla', () => {
+    expect(destacatPartida({ results: [bitlla, or, or], nextMultiplier: 1 })).toBe('Bitlla d’or! · Tirada 2 · 30 punts');
+    expect(destacatPartida({ results: [bitlla], nextMultiplier: 1 })).toBe('Bitlla! · Tirada 1 · 10 punts');
+  });
+
+  it('no inventa cap bitlla si només hi ha un punt', () => {
+    const un = scoreTirada([true, false, false, false, false, false], null, 3);
+    expect(destacatPartida({ results: [un], nextMultiplier: 1 })).toBe('Millor tirada · Tirada 1 · 1 punt');
+  });
 });

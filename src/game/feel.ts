@@ -1,5 +1,5 @@
 import { STEP, type Field } from './physics';
-import { multiplierFromSaved, type TiradaResult } from './rules';
+import { multiplierFromSaved, type Partida, type TiradaResult } from './rules';
 
 export function feelMode(value: string | null) {
   return value === 'ofici' || value === 'placa' ? value : 'base';
@@ -13,6 +13,18 @@ export function nextTarget(down: boolean[], pubilla: number | null) {
   return pubilla !== null && !down[pubilla]
     ? goal + ' · Salva la pubilla'
     : goal + ' · Deixa’n una dreta';
+}
+
+/** En cas d'empat, destaca la primera tirada amb la màxima puntuació. */
+export function destacatPartida(p: Partida) {
+  let millor = -1;
+  p.results.forEach((r, i) => {
+    if (r.total > (p.results[millor]?.total ?? 0)) millor = i;
+  });
+  if (millor < 0) return null;
+  const r = p.results[millor];
+  const nom = r.bitllaOr ? 'Bitlla d’or!' : r.knocked === 5 ? 'Bitlla!' : 'Millor tirada';
+  return `${nom} · Tirada ${millor + 1} · ${r.total} ${r.total === 1 ? 'punt' : 'punts'}`;
 }
 
 export function breakdown(r: TiradaResult, hasNext: boolean) {

@@ -1,4 +1,4 @@
-import { breakdown, celebracio, feelMode, nextTarget, WoodAttacks } from './game/feel';
+import { breakdown, celebracio, destacatPartida, feelMode, nextTarget, WoodAttacks } from './game/feel';
 import { ambient, cels, hores, type Ambient } from './game/temps';
 import {
   APOSTA, balanc, compra, diaDe, ENCARRECS_PISTA, INTERES, JORNAL, novaTemporada, potPistaGran, PREU_PISTA, previsio,
@@ -197,13 +197,15 @@ function menu() {
   const done = store.get('tutorial-fet') === '1';
   const regles = store.get('regles-fet') === '1';
   const best = Number(store.get('millor') ?? 0);
+  const bestDaily = Number(store.get('millor-diaria') ?? 0);
   const avui = diariaGuardada(dailyDate());
   card(
     `<div class="board-sign wood"><h1 class="logo">Bitlla!</h1><div class="board-sub">Bitlles catalanes</div></div>
      <div class="board-paper paper">
        <p class="tagline">Tomba'n cinc i deixa'n una dreta.</p>
        <div class="actions" id="menu-actions"></div>
-       ${best ? `<p class="best">Millor partida: ${best} punts</p>` : ''}
+       ${best ? `<p class="best">Millor partida ràpida: ${best} punts</p>` : ''}
+       ${bestDaily ? `<p class="best">Millor plantada del dia: ${bestDaily} punts</p>` : ''}
      </div>`,
     [],
     'board',
@@ -496,6 +498,7 @@ function balancTemporada() {
     <p>Encàrrecs complerts: ${t.fets} de ${t.encarrecs} acceptats, en ${t.jornades} jornades.<br>
     Ingressos ${t.ingressos} · Despeses ${t.despeses}<br>
     <b>Caixa ${t.caixa} ptes</b> · Camp federat: ${t.pista ? 'sí' : 'no'}</p>
+    ${t.millor ? `<p>Millor jornada registrada: la ${t.millor.dia}, amb ${t.millor.punts} ${t.millor.punts === 1 ? 'punt' : 'punts'}.</p>` : ''}
     <p class="small">Pots continuar: conserves la caixa, el camp, els bitllots i els veïns.</p>`, [
     { label: 'Comença la temporada ' + (t.temporada + 1), primary: true, onClick: () => { desa(novaTemporada(camp)); jornada(); } },
     { label: 'Crònica', onClick: cronica },
@@ -519,11 +522,11 @@ function jornada() {
     : `<p class="small">Amb la caixa en negatiu: ${INTERES} ptes d’interès per jornada, sense compres ni camp federat.</p>`;
   card(`<div class="step">Vilanova · ${estacio} · T${temporadaDe(camp.jornada)} · Jornada ${dia}/${TEMPORADA}</div>
     <h2>${veins[i]} et demana un favor</h2>
-    <p>«Ens falten ${objectiu} punts per guanyar el repte del barri. Me’ls fas en tres tirades des de ${metres(distancia)}?»</p>
+    <p>«${v.temor >= TEMOR_ALT ? 'Em fa por quedar curt i per això et demano 8 punts més. ' : ''}Ens falten ${objectiu} punts per guanyar el repte del barri. Me’ls fas en tres tirades des de ${metres(distancia)}?»</p>
     <p class="small">Confiança ${v.confianca} (amb 60, més premi) · Temor ${v.temor} (amb ${TEMOR_ALT}, 8 punts més)</p>
     <p>Caixa ${camp.caixa} ptes · Menjar ${menjar} · Llenya ${camp.reserva ? 'en reserva' : llenya}${interes ? ' · Interès ' + interes : ''}</p>
     ${deute}
-    <p class="small">${camp.jornada <= 2 ? 'Calma' : 'Vent variable'} · Cobres ${JORNAL} + 1 per cada 4 punts + 1 de material.${dia === TEMPORADA ? ' Última jornada: després, balanç.' : ''}</p>`, [
+    <p class="small">${pla.wind.every(w => Math.abs(w) < 0.05) ? 'Calma' : 'Vent variable'} · Cobres ${JORNAL} + 1 per cada 4 punts + 1 de material si tots els bitllots que fas servir comencen al 30% o més. El desgast només afecta aquesta prima, mai el vol.${dia === TEMPORADA ? ' Última jornada: després, balanç.' : ''}</p>`, [
     {
       label: `Accepta · +${premi} ptes o −${APOSTA}`,
       sub: `Fet: confiança +12, temor −8. Fallat: confiança −10, temor +20${camp.jornada >= 3 ? ' i ho sap un altre veí' : ''}`,
@@ -758,9 +761,10 @@ function endPartida() {
   S.phase = 'end';
   comptaPartida();
   const total = partidaScore(S.partida);
-  const best = Number(store.get('millor') ?? 0);
+  const key = S.mode === 'daily' ? 'millor-diaria' : 'millor';
+  const best = Number(store.get(key) ?? 0);
   const record = total > best && best > 0;
-  if (total > best) store.set('millor', String(total));
+  if (total > best) store.set(key, String(total));
   if (S.mode === 'daily') {
     // Un sol intent per dia: es desa abans d'enviar-la.
     const g: DiariaGuardada = { partida: S.partida, log: S.log };
@@ -783,8 +787,12 @@ function showActa(g: DiariaGuardada | null, record = false) {
     ? `<button type="button" aria-pressed="false" aria-label="Tirada ${i + 1}, ${r.total} punts" data-throw="${i}" class="cell ${r.knocked === 5 ? 'bitlla' : ''}">${r.total}<small>${r.label === 'bitlla d\'or' ? 'or' : r.label === 'bitlla' ? 'bitlla' : r.label === 'llenya' ? 'llenya' : `${r.knocked} tomb.`}</small></button>`
     : '<div class="cell"></div>';
   const rows = [0, 1, 2].map((rd) => `<div class="rh">Ronda ${rd + 1}</div>${[0, 1, 2].map((t) => cell(rd * 3 + t, p.results[rd * 3 + t])).join('')}`).join('');
-  const posicio = daily
-    ? g?.rank ? `<p class="posicio">${ordinal(g.rank)} de ${g.count} avui</p>` : `<p class="small">${g?.enviada === false || !g?.enviada ? 'No s\'ha pogut enviar al rànquing.' : ''}</p>`
+  const destacat = destacatPartida(p);
+  const best = Number(store.get(daily ? 'millor-diaria' : 'millor') ?? 0);
+  const posicio = !g?.enviada ? '<p class="small">Pendent d’enviar al rànquing</p>'
+    : g.rank ? `<p class="posicio">${ordinal(g.rank)} de ${g.count} avui</p>` : '<p class="small">Enviat al rànquing</p>';
+  const estat = daily
+    ? `<p class="small">${diariaGuardada(S.dailyDate) ? 'Resultat desat avui' : 'Plantada completada · No s’ha pogut desar al dispositiu'}</p>${posicio}`
     : '';
   const dema = daily ? `<p class="small">Nova plantada d'aquí a ${fins(minutsFinsDema())}.</p>` : '';
   const comparteix = typeof navigator.share === 'function';
@@ -817,7 +825,10 @@ function showActa(g: DiariaGuardada | null, record = false) {
   card(`<div class="acta-head"><span>Acta</span><span>${daily ? S.dailyDate : 'Partida ràpida'}</span></div>
     <div class="acta-grid">${rows}</div>
     <div id="throw-detail" class="throw-detail" aria-live="polite">Toca una tirada per veure com puntua.</div>
-    <div class="acta-total"><div><p class="small">${bitlles} bitlles de 9 tirades</p>${posicio}${record ? '<span class="stamp gold" style="font-size:20px;margin-top:6px">Rècord</span>' : ''}</div><span class="num">${total}</span></div>
+    ${destacat ? `<p><b>${destacat}</b></p>` : ''}
+    <div class="acta-total"><div><p class="small">${bitlles} bitlles de 9 tirades</p>
+    ${best ? `<p class="small">Millor ${daily ? 'plantada del dia' : 'partida ràpida'}: ${best} punts</p>` : ''}
+    ${estat}${record ? '<span class="stamp gold" style="font-size:20px;margin-top:6px">Rècord</span>' : ''}</div><span class="num">${total}</span></div>
     ${dema}
     <span id="copy-status" role="status"></span><pre hidden class="share" id="share-text">${text}</pre>
     ${notaInstallar()}`, buttons, 'acta');
@@ -868,10 +879,15 @@ function toAim() {
   hud.hint.textContent = coach && S.used.length
     ? nextTarget(field.down(), S.pubilla)
     : 'Arrossega cap amunt i deixa anar';
-  if (coach && S.mode === 'campanya' && acceptat) {
-    const need = previsio(camp, campGran).objectiu - partidaScore(S.partida);
-    hud.goal.hidden = false;
-    hud.goal.textContent = need === 1 ? 'Encàrrec · Falta 1 punt' : need > 0 ? `Encàrrec · Falten ${need} punts` : 'Encàrrec assolit';
+  if (S.mode === 'campanya') {
+    hud.goal.hidden = !acceptat;
+    if (acceptat) {
+      const punts = partidaScore(S.partida);
+      const { objectiu } = previsio(camp, campGran);
+      const need = objectiu - punts;
+      hud.goal.textContent = need <= 0 ? `Encàrrec assolit (${punts}/${objectiu})`
+        : `Encàrrec · ${punts}/${objectiu} · ${need === 1 ? 'Falta 1 punt' : `Falten ${need} punts`}`;
+    }
   }
 
   hud.hint.hidden = false;
