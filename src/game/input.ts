@@ -31,6 +31,7 @@ export function gestureToInput(path: Pt[], screenH: number): (ThrowInput & { val
 export class SwipeInput {
   private path: Pt[] = [];
   private pointerId: number | null = null;
+  get isActive() { return this.pointerId !== null; }
   enabled = false;
   onStart: (pt: Pt) => void = () => {};
   onMove: (input: ThrowInput & { valid: boolean }, path: Pt[]) => void = () => {};

@@ -269,7 +269,7 @@ export class GameScene {
     const last = clubs[clubs.length - 1];
     if (last && this.trail.visible) {
       // Esvaeix la predicció a l'entrada de la plantada perquè es vegi el contacte real.
-      if (this.mode !== 'aim' && this.guideMat.opacity <= .3) {
+      if (this.guideMat.opacity <= .3) {
         this.guideMat.opacity = Math.min(this.guideMat.opacity, .3 * THREE.MathUtils.smoothstep(last.z, .35, 1.8));
         if (!this.guideMat.opacity) this.guide.count = 0;
       }

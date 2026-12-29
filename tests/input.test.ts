@@ -39,12 +39,15 @@ function setupSwipe() {
 describe('SwipeInput', () => {
   it('posa la mà al punt inicial i només segueix el primer dit', () => {
     const { swipe, pointer, el } = setupSwipe();
+    expect(swipe.isActive).toBe(false);
     pointer('pointerdown', 0);
+    expect(swipe.isActive).toBe(true);
     expect(swipe.onStart).toHaveBeenCalledWith({ x: 200, y: 700 });
     pointer('pointerdown', 2, 400);
     pointer('pointermove', 2, 450, 500);
     pointer('pointerup', 2, 450, 300);
     pointer('pointercancel', 2);
+    expect(swipe.isActive).toBe(true);
     expect(el.setPointerCapture).toHaveBeenCalledExactlyOnceWith(0);
     expect(swipe.onStart).toHaveBeenCalledTimes(1);
     expect(swipe.onMove).not.toHaveBeenCalled();
@@ -52,6 +55,7 @@ describe('SwipeInput', () => {
     expect(swipe.onCancel).not.toHaveBeenCalled();
     pointer('pointermove', 0, 200, 600);
     pointer('pointerup', 0, 200, 300);
+    expect(swipe.isActive).toBe(false);
     expect(swipe.onMove).toHaveBeenCalledOnce();
     expect(swipe.onRelease).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ aim: 0, power: 1, spin: 0 }));
     pointer('pointerdown', 2);
@@ -63,6 +67,7 @@ describe('SwipeInput', () => {
     pointer('pointerdown', 1);
     pointer('pointermove', 1, 400, 500);
     pointer('pointercancel', 1);
+    expect(swipe.isActive).toBe(false);
     pointer('pointercancel', 1);
     pointer('pointerup', 1, 200, 300);
     expect(swipe.onCancel).toHaveBeenCalledOnce();

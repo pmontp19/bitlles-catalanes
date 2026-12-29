@@ -9,6 +9,10 @@ const CLAU_VIBRACIO = 'vibracio';
 let vibra = true;
 try { vibra = localStorage.getItem(CLAU_VIBRACIO) !== '0'; } catch { /* sense emmagatzematge */ }
 
+export function vibracioDisponible() {
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+}
+
 export function vibracioActiva() { return vibra; }
 
 export function aturaVibracio() {

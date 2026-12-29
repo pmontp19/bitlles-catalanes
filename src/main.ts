@@ -13,7 +13,7 @@ import { SwipeInput, type Pt } from './game/input';
 import { formatAngle, Tentineig } from './game/tentineig';
 import {
   aplaudiments, aturaVibracio, batec, caiguda, cheer, commutaSo, commutaVibracio, knock, llancament,
-  silenciat, tocLlibret, unlockAudio, vibracioActiva, vibrate,
+  silenciat, tocLlibret, unlockAudio, vibracioActiva, vibracioDisponible, vibrate,
 } from './game/feedback';
 import { LESSONS, type Lesson } from './game/tutorial';
 import { PAGINES, questionari, type Pregunta } from './game/regles';
@@ -88,14 +88,25 @@ const S = {
 const distanceFor = () => (S.mode === 'tutorial' ? LESSONS[S.lesson].distance : THROW_DISTANCE.infantil);
 
 // ---------- Overlay (targetes) ----------
-type Btn = { label: string; sub?: string; primary?: boolean; flat?: boolean; onClick: () => void };
+type Btn = {
+  label: string; sub?: string; primary?: boolean; flat?: boolean; onClick: () => void;
+  toggle?: { active: () => boolean; activeLabel: string; disabled?: boolean };
+};
 type Variant = 'paper' | 'note' | 'book' | 'acta' | 'board' | 'pissarra';
 
 function button(b: Btn) {
   const el = document.createElement('button');
   el.className = `btn ${b.primary ? 'primary' : ''} ${b.flat ? 'flat' : ''}`;
-  el.innerHTML = `${b.label}${b.sub ? `<small>${b.sub}</small>` : ''}`;
-  el.addEventListener('click', () => { unlockAudio(); b.onClick(); });
+  function updateToggle() {
+    if (!b.toggle) return;
+    el.disabled = !!b.toggle.disabled;
+    const active = !el.disabled && b.toggle.active();
+    el.textContent = active ? b.toggle.activeLabel : b.label;
+    el.setAttribute('aria-pressed', String(active));
+  }
+  if (b.toggle) updateToggle();
+  else el.innerHTML = `${b.label}${b.sub ? `<small>${b.sub}</small>` : ''}`;
+  el.addEventListener('click', () => { unlockAudio(); b.onClick(); updateToggle(); });
   return el;
 }
 
@@ -103,6 +114,7 @@ function button(b: Btn) {
 function card(html: string, buttons: Btn[], variant: Variant = 'paper') {
   S.phase = S.phase === 'end' ? 'end' : 'card';
   swipe.enabled = false;
+  hud.root.inert = true;
   scene?.showHand(null);
   scene?.showGuide(null);
   fx.clear();
@@ -114,7 +126,11 @@ function card(html: string, buttons: Btn[], variant: Variant = 'paper') {
   overlay.scrollTop = 0;
   (overlay.querySelector('button.primary') as HTMLButtonElement | null)?.focus({ preventScroll: true });
 }
-function closeCard() { overlay.hidden = true; overlay.innerHTML = ''; }
+function closeCard() {
+  overlay.hidden = true;
+  overlay.innerHTML = '';
+  hud.root.inert = false;
+}
 
 const paramsAmbient = new URLSearchParams(location.search);
 let condicions = ambient(paramsAmbient.get('hora') ?? store.get('vilanova-hora'),
@@ -182,9 +198,15 @@ function triaTemps() {
 }
 
 // ---------- Menú ----------
-const etiquetaSo = () => (silenciat() ? 'So: silenciat' : 'So: activat');
-
-const etiquetaVibracio = () => vibracioActiva() ? 'Vibració: activada' : 'Vibració: desactivada';
+function controlsFeedback(flat = false): Btn[] {
+  const disponible = vibracioDisponible();
+  return [
+    { label: 'So: silenciat', flat, onClick: commutaSo,
+      toggle: { active: () => !silenciat(), activeLabel: 'So: activat' } },
+    { label: disponible ? 'Vibració: desactivada' : 'Vibració: no disponible', flat, onClick: commutaVibracio,
+      toggle: { active: vibracioActiva, activeLabel: 'Vibració: activada', disabled: !disponible } },
+  ];
+}
 
 const etiquetaPunts = (n: number) => `${n} ${n === 1 ? 'punt' : 'punts'}`;
 const etiquetaBitlles = (n: number) => `${n} ${n === 1 ? 'bitlla' : 'bitlles'}`;
@@ -228,8 +250,7 @@ function menu() {
     items.push({ label: 'Campanya de Vilanova', sub: 'Temporada ' + temporadaDe(camp.jornada) + ' · jornada ' + diaDe(camp.jornada) + '/' + TEMPORADA, onClick: jornada });
   }
   if (canviaTemps) items.push({label:'Hora i temps',sub:hores[condicions.hora]+' · '+cels[condicions.temps],onClick:triaTemps});
-  items.push({ label: etiquetaSo(), flat: true, onClick: () => { commutaSo(); menu(); } });
-  items.push({ label: etiquetaVibracio(), flat: true, onClick: () => { commutaVibracio(); menu(); } });
+  items.push(...controlsFeedback(true));
   for (const b of items) actions.appendChild(button(b));
   if (potInstallar() && Number(store.get('partides') ?? 0) >= 1) {
     actions.appendChild(button({ label: 'Instal·la Bitlla!', sub: 'Pantalla completa i sense connexió', flat: true, onClick: () => void proposaInstallar(menu) }));
@@ -258,8 +279,7 @@ function targetaPausa() {
   const sub = sortir[S.mode];
   card(`<h2>Pausa</h2>${sub ? '' : '<p class="small">Acaba les tres tirades de la jornada per tornar al menú.</p>'}`, [
     { label: 'Continua', primary: true, onClick: () => { closeCard(); toAim(); } },
-    { label: etiquetaSo(), onClick: () => { commutaSo(); targetaPausa(); } },
-    { label: etiquetaVibracio(), onClick: () => { commutaVibracio(); targetaPausa(); } },
+    ...controlsFeedback(),
     ...(sub ? [{ label: 'Surt al menú', sub, onClick: menu }] : []),
   ]);
 }
@@ -889,6 +909,7 @@ function plant(distance: number, present: boolean[], wind: number) {
 }
 
 function toAim() {
+  hud.root.classList.remove('aiming');
   S.phase = 'aim';
   swipe.enabled = true;
   botoPausa.disabled = false;
@@ -927,10 +948,17 @@ function renderRack() {
     const b = BITLLOTS[k];
     const el = document.createElement('button');
     el.className = `club ${S.used.includes(i) ? 'used' : ''} ${i === S.selected ? 'sel' : ''}`;
-    el.innerHTML = `${clubIcon(k, 52)}<span>${b.name}${S.mode === 'campanya' ? ' ' + camp.estat[k] + '%' : ''}</span>`;
-    el.setAttribute('aria-label', `Bitllot ${b.name}${S.used.includes(i) ? ', ja llançat' : ''}`);
+    const estat = S.mode === 'campanya' ? `${camp.estat[k]}%` : '';
+    el.innerHTML = `${clubIcon(k, 52)}<span>${b.name}</span>${estat ? `<small>${estat}</small>` : ''}`;
+    el.setAttribute('aria-label', `Bitllot ${b.name}${estat ? ', ' + estat : ''}${S.used.includes(i) ? ', ja llançat' : ''}`);
     el.disabled = S.used.includes(i) || S.phase !== 'aim';
-    el.addEventListener('click', (e) => { e.stopPropagation(); S.selected = i; renderRack(); maIdle(); });
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (swipe.isActive) return;
+      S.selected = i;
+      renderRack();
+      maIdle();
+    });
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
     hud.rack.appendChild(el);
   });
@@ -969,6 +997,7 @@ function maAlDit(pt: Pt, g: ThrowInput) {
 
 swipe.onStart = (pt) => {
   if (S.phase !== 'aim') return;
+  hud.root.classList.add('aiming');
   hud.hint.hidden = true;
   hud.readout.hidden = true;
   S.ghost = null;
@@ -987,11 +1016,21 @@ swipe.onMove = (g, path) => {
   fx.update(path, pred.zona, g.spin, g.power, franjaBona(g, spec));
   // Vibració suau a cada esglaó de força i una mica més forta en entrar a la zona bona.
   const esglao = Math.floor(g.power * 10);
-  if (!placa && esglao !== gest.esglao) { if (gest.esglao >= 0) vibrate(4); gest.esglao = esglao; }
   if (pred.zona === 'be' && gest.zona !== 'be') vibrate(16);
+  else if (!placa && gest.esglao >= 0 && esglao !== gest.esglao) vibrate(4);
+  gest.esglao = esglao;
   gest.zona = pred.zona;
 };
-swipe.onCancel = () => { marcaTrajectoria(); scene.showGuide(null); fx.clear(); gest.esglao = -1; gest.zona = ''; hud.readout.hidden = true; if (S.phase === 'aim') { maIdle(); hud.hint.hidden = false; } };
+swipe.onCancel = () => {
+  hud.root.classList.remove('aiming');
+  marcaTrajectoria();
+  scene.showGuide(null);
+  fx.clear();
+  gest.esglao = -1;
+  gest.zona = '';
+  hud.readout.hidden = true;
+  if (S.phase === 'aim') { maIdle(); hud.hint.hidden = false; }
+};
 swipe.onRelease = (input) => {
   if (S.phase !== 'aim') return;
   unlockAudio();
@@ -1090,8 +1129,7 @@ function frame(now: number) {
     }
     const detall = suspens?.detall ? ps[suspens.index] : null;
     const camMode = S.phase === 'aim' ? 'aim' : !detall && club && club.z > 2.2 ? 'follow' : 'pins';
-    // Plaça manté l'eix del tir i deixa que el moviment de les bitlles expliqui el cop.
-    scene.updateCamera(placa && movimentReduit.matches ? 'aim' : camMode, club, dt, false, detall, placa);
+    scene.updateCamera(movimentReduit.matches ? 'aim' : camMode, club, dt, false, detall, placa);
 
     // Transportador.
     if (suspens?.llindar && ps[suspens.index]) {
@@ -1111,7 +1149,7 @@ function frame(now: number) {
 
   // Mà fantasma (tutorial).
   if (S.ghost && S.phase === 'aim') {
-    const g = ghostPos(S.ghost, S.t, w, h);
+    const g = ghostPos(S.ghost, movimentReduit.matches ? 0.75 : S.t, w, h);
     hud.ghost.hidden = false;
     hud.ghost.style.transform = `translate(${g.x - 22}px, ${g.y - 22}px)`;
     hud.ghost.style.opacity = String(g.o);
