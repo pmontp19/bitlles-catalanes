@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breakdown, celebracio, destacatPartida, feelMode, nextTarget, WoodAttacks } from '../src/game/feel';
+import { breakdown, celebracio, destacatPartida, estatEnviamentDiaria, feelMode, formatMult, nextTarget, WoodAttacks } from '../src/game/feel';
 import { Field, initPhysics, STEP } from '../src/game/physics';
 import { THROW_DISTANCE } from '../src/game/constants';
 import { BITLLOTS, scoreTirada } from '../src/game/rules';
@@ -15,17 +15,26 @@ describe('Proves de sensació', () => {
   });
   it('separa el multiplicador actual del futur', () => {
     const gold = scoreTirada([false, true, true, true, true, true], 0, 1, 1.5);
-    expect(breakdown(gold, true)).toBe('Pubilla dreta ×2 · Bonus ×1.5 · Següent ×2');
-    expect(breakdown(gold, false)).toBe('Pubilla dreta ×2 · Bonus ×1.5');
+    expect(breakdown(gold, true)).toBe('Pubilla dreta\u00A0×2 · Bonus\u00A0×1,5 · Següent\u00A0×2');
+    expect(breakdown(gold, false)).toBe('Pubilla dreta\u00A0×2 · Bonus\u00A0×1,5');
+    expect(formatMult(1.5)).toBe('×1,5');
   });
   it('només anuncia els bitllots estalviats si queda una tirada', () => {
     const bitlla = scoreTirada([false, true, true, true, true, true], 1, 2);
-    expect(breakdown(bitlla, true)).toBe('Següent ×1.5');
+    expect(breakdown(bitlla, true)).toBe('Següent\u00A0×1,5');
     expect(breakdown(bitlla, false)).toBe('');
   });
   it('explica la llenya i conserva el bonus aplicat fins a la darrera tirada', () => {
     const llenya = scoreTirada([true, true, true, true, true, true], 0, 1, 2);
-    expect(breakdown(llenya, false)).toBe('Cap dreta · Bonus ×2');
+    expect(breakdown(llenya, false)).toBe('Cap dreta · Bonus\u00A0×2');
+  });
+  it('distingeix els estats d’enviament de la plantada del dia', () => {
+    const base = { partida: { results: [], nextMultiplier: 1 }, log: [] };
+    expect(estatEnviamentDiaria({ ...base, estat: 'enviant' })).toMatchObject({ potEnviar: false });
+    expect(estatEnviamentDiaria({ ...base, estat: 'ajornada' })).toMatchObject({ text: 'Encara no enviat al rànquing', potEnviar: true });
+    expect(estatEnviamentDiaria({ ...base, estat: 'error' })).toMatchObject({ potEnviar: true });
+    expect(estatEnviamentDiaria({ ...base, estat: 'caducada' })).toMatchObject({ potEnviar: false });
+    expect(estatEnviamentDiaria({ ...base, enviada: true, rank: 2, count: 10 })).toMatchObject({ potEnviar: false, classe: 'posicio' });
   });
   it('omet la segona línia quan no hi ha cap bonificació ni llenya', () => {
     const partial = scoreTirada([true, true, true, true, false, false], 0, 3);

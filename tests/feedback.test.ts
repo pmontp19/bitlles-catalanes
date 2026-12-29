@@ -42,3 +42,13 @@ it('funciona sense emmagatzematge ni API de vibració', async () => {
   feedback.commutaVibracio();
   expect(feedback.vibracioActiva()).toBe(false);
 });
+
+it('només ofereix vibració quan el navegador implementa la funció', async () => {
+  const { vibracioDisponible } = await import('../src/game/feedback');
+  for (const navegador of [undefined, {}, { vibrate: true }]) {
+    vi.stubGlobal('navigator', navegador);
+    expect(vibracioDisponible()).toBe(false);
+  }
+  vi.stubGlobal('navigator', { vibrate: vi.fn() });
+  expect(vibracioDisponible()).toBe(true);
+});

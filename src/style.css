@@ -196,21 +196,21 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 
 /* ---------- HUD de joc: net, sense materials (l'esqueumorfisme queda per a menús, lliçons, llibret i acta) ---------- */
 #hud { display: flex; flex-direction: column; position: absolute; inset: 0; pointer-events: none; font-family: var(--ui); padding: calc(env(safe-area-inset-top, 0px) + 14px) max(14px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 14px) max(14px, env(safe-area-inset-left, 0px)); --glass: rgba(247, 245, 240, .9); --hud-ink: #1f2523; --hud-muted: #6c7370; }
-.top { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: 10px; }
+.top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; }
 .score { color: var(--hud-ink); background: var(--glass); padding: 6px 10px 5px; border-radius: 12px; min-width: 58px; text-align: center; }
 .score b { display: block; font-size: 40px; line-height: .9; font-weight: 900; font-variant-numeric: tabular-nums; }
 .score span { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--hud-muted); font-weight: 700; }
-.mid { text-align: center; display: grid; gap: 6px; justify-items: center; }
+.mid { min-width: 0; grid-template-columns: minmax(0, 1fr); text-align: center; display: grid; gap: 6px; justify-items: center; }
 .tirada { font-size: 13px; font-weight: 700; color: var(--hud-ink); background: var(--glass); padding: 4px 10px; border-radius: 99px; }
-.chips { display: flex; gap: 6px; align-items: center; }
-.pausa { position: relative; display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border: 0; border-radius: 99px; background: var(--glass); color: var(--hud-ink); cursor: pointer; pointer-events: auto; }
+.chips { display: flex; max-width: 100%; flex-wrap: wrap; justify-content: center; gap: 6px; align-items: center; }
+.pausa { flex: none; position: relative; display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border: 0; border-radius: 99px; background: var(--glass); color: var(--hud-ink); cursor: pointer; pointer-events: auto; }
 .pausa::after { content: ''; position: absolute; inset: -6px -4px; }
 .pausa svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3.5; stroke-linecap: round; }
 .pausa:disabled { opacity: .4; cursor: default; }
 .pausa:focus-visible { outline: 3px solid var(--gold); }
 .chip { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 99px; background: var(--hud-ink); color: #f7f5f0; }
 .chip.gold { background: var(--gold); color: var(--hud-ink); }
-.pins { display: grid; grid-template-columns: repeat(3, 10px); gap: 4px 5px; background: rgba(26, 34, 30, .76); padding: 7px 9px; border-radius: 12px; }
+.pins { width: 58px; display: grid; grid-template-columns: repeat(3, 10px); gap: 4px 5px; background: rgba(26, 34, 30, .76); padding: 7px 9px; border-radius: 12px; }
 .pins i { width: 10px; height: 22px; border-radius: 5px 5px 3px 3px; background: #f4f1ea; border: 1.5px solid var(--hud-ink); }
 .pins i.down { opacity: .25; background: var(--hud-ink); }
 .pins i.pub { background: var(--gold); }
@@ -220,11 +220,14 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .pins i:nth-child(1), .pins i:nth-child(2), .pins i:nth-child(3) { grid-row: 2; }
 .pins i:nth-child(4), .pins i:nth-child(5), .pins i:nth-child(6) { grid-row: 1; }
 
+#hud.aiming .goal { display: none; }
 .goal { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 92px); left: 50%; transform: translateX(-50%); background: var(--hud-ink); color: #f7f5f0; padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: 14px; max-width: calc(100% - 28px); text-align: center; }
 .hint, .readout { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); text-align: center; color: var(--hud-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .6); }
-.hint { font-weight: 700; font-size: 15px; opacity: .8; animation: breathe 2s ease-in-out infinite; }
+.hint {
+  font-weight: 700; font-size: 15px; background: var(--glass); margin: auto;
+  padding: 5px 10px; border-radius: 12px; width: fit-content; max-width: 94%;
+}
 .readout { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
-@keyframes breathe { 50% { opacity: .35; } }
 
 .rack { display: flex; align-self: center; gap: 8px; pointer-events: auto; }
 .club { display: grid; justify-items: center; gap: 2px; min-width: 72px; padding: 8px 8px 6px; border-radius: 12px; border: 2px solid transparent; background: var(--glass); font: 700 11px var(--ui); color: var(--hud-ink); cursor: pointer; }
@@ -248,7 +251,18 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 
 /* En horitzontal, deixem el centre lliure per a les bitlles i la fusta tombada. */
 @media (max-height: 540px) and (orientation: landscape) {
+  .goal {
+    left: max(14px, env(safe-area-inset-left, 0px)); transform: none; max-width: 34%;
+    text-align: left; font-size: 12px; padding: 6px 10px;
+  }
+  .hint {
+    left: auto; right: max(14px, env(safe-area-inset-right, 0px));
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); max-width: 34%; font-size: 13px;
+  }
   .toast, .rack { align-self: flex-start; }
+  .rack { gap: 6px; }
+  .club { min-width: 56px; padding: 5px 6px; }
+  .club .club-ico { width: 39px; height: 13px; }
   .toast { max-width: 32%; padding: 6px 10px; }
   .toast b { font-size: 18px; }
 }
@@ -261,7 +275,7 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 
 .fps { position: absolute; left: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); font: 600 11px ui-monospace, Menlo, monospace; background: rgba(0, 0, 0, .55); color: #fff; padding: 3px 6px; border-radius: 4px; pointer-events: none; }
 
-@media (prefers-reduced-motion: reduce) { .hint, .rack.point .club { animation: none; } .toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rack.point .club { animation: none; } .toast { transition: none; } }
 
 #overlay.ambient { align-items: end; background: linear-gradient(transparent 58%, #1b181455); }
 .ambient .card { padding: 14px 18px; gap: 8px; }
@@ -296,7 +310,7 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 /* Al HUD, el marcador doble substitueix el total únic. */
 #hud:not(.duel) .duel-score, #hud.duel .score { display: none; }
 #hud.duel .top { gap: 8px; }
-#hud.duel .chips { gap: 4px; white-space: nowrap; }
+#hud.duel .chips { gap: 4px; }
 #hud.duel .pausa { width: 32px; }
 .duel-score { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; width: 104px; padding: 4px; border-radius: 12px; background: var(--glass); color: var(--hud-ink); }
 .duel-score div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 2px 6px; border-radius: 8px; }
@@ -321,8 +335,3 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .duel-acta.guanya .duel-cap { color: var(--enamel); }
 .ambient .rebot { display:flex; align-items:center; gap:6px; font:600 14px var(--ui); cursor:pointer; }
 .ambient .rebot input { width:18px; height:18px; accent-color:#78502d; }
-
-#hud[data-feel="ofici"] .hint {
-  animation: none; opacity: 1; background: var(--glass); margin: auto;
-  padding: 5px 10px; border-radius: 9px; width: fit-content; max-width: 94%;
-}

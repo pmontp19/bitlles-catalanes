@@ -39,7 +39,7 @@ require('fs').mkdirSync(OUT, { recursive: true });
     return;
   }
   for (let i = 0; i < 12; i++) {
-    if (await p.$('text=Ja saps jugar')) break;
+    if (await p.getByRole('heading', { name: /^(Ja saps jugar|Fi del tutorial)$/ }).isVisible()) break;
     const btn = await p.$('button:has-text("Som-hi"), button:has-text("Continua")');
     if (!btn) throw new Error('tutorial encallat');
     const txt = await btn.textContent();

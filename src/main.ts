@@ -1,4 +1,4 @@
-import { breakdown, celebracio, destacatPartida, feelMode, nextTarget, WoodAttacks } from './game/feel';
+import { breakdown, celebracio, destacatPartida, estatEnviamentDiaria, feelMode, formatMult, nextTarget, WoodAttacks } from './game/feel';
 import { ambient, cels, hores, type Ambient } from './game/temps';
 import {
   APOSTA, balanc, compra, diaDe, ENCARRECS_PISTA, INTERES, JORNAL, novaTemporada, potPistaGran, PREU_PISTA, previsio,
@@ -13,9 +13,9 @@ import { SwipeInput, type Pt } from './game/input';
 import { formatAngle, Tentineig } from './game/tentineig';
 import {
   aplaudiments, aturaVibracio, batec, caiguda, cheer, commutaSo, commutaVibracio, knock, llancament,
-  silenciat, tocLlibret, unlockAudio, vibracioActiva, vibrate,
+  silenciat, tocLlibret, unlockAudio, vibracioActiva, vibracioDisponible, vibrate,
 } from './game/feedback';
-import { LESSONS, type Lesson } from './game/tutorial';
+import { ghostPos, LESSONS, readSkippedLessons, type Lesson } from './game/tutorial';
 import { PAGINES, questionari, type Pregunta } from './game/regles';
 import { clubIcon } from './game/art';
 import { comptaPartida, descarta, esIOS, ICONA_COMPARTIR, iniciaInstallacio, installa, potInstallar, tocaProposar } from './installa';
@@ -88,14 +88,25 @@ const S = {
 const distanceFor = () => (S.mode === 'tutorial' ? LESSONS[S.lesson].distance : THROW_DISTANCE.infantil);
 
 // ---------- Overlay (targetes) ----------
-type Btn = { label: string; sub?: string; primary?: boolean; flat?: boolean; onClick: () => void };
+type Btn = {
+  label: string; sub?: string; primary?: boolean; flat?: boolean; onClick: () => void;
+  toggle?: { active: () => boolean; activeLabel: string; disabled?: boolean };
+};
 type Variant = 'paper' | 'note' | 'book' | 'acta' | 'board' | 'pissarra';
 
 function button(b: Btn) {
   const el = document.createElement('button');
   el.className = `btn ${b.primary ? 'primary' : ''} ${b.flat ? 'flat' : ''}`;
-  el.innerHTML = `${b.label}${b.sub ? `<small>${b.sub}</small>` : ''}`;
-  el.addEventListener('click', () => { unlockAudio(); b.onClick(); });
+  function updateToggle() {
+    if (!b.toggle) return;
+    el.disabled = !!b.toggle.disabled;
+    const active = !el.disabled && b.toggle.active();
+    el.textContent = active ? b.toggle.activeLabel : b.label;
+    el.setAttribute('aria-pressed', String(active));
+  }
+  if (b.toggle) updateToggle();
+  else el.innerHTML = `${b.label}${b.sub ? `<small>${b.sub}</small>` : ''}`;
+  el.addEventListener('click', () => { unlockAudio(); b.onClick(); updateToggle(); });
   return el;
 }
 
@@ -103,6 +114,7 @@ function button(b: Btn) {
 function card(html: string, buttons: Btn[], variant: Variant = 'paper') {
   S.phase = S.phase === 'end' ? 'end' : 'card';
   swipe.enabled = false;
+  hud.root.inert = true;
   scene?.showHand(null);
   scene?.showGuide(null);
   fx.clear();
@@ -114,7 +126,11 @@ function card(html: string, buttons: Btn[], variant: Variant = 'paper') {
   overlay.scrollTop = 0;
   (overlay.querySelector('button.primary') as HTMLButtonElement | null)?.focus({ preventScroll: true });
 }
-function closeCard() { overlay.hidden = true; overlay.innerHTML = ''; }
+function closeCard() {
+  overlay.hidden = true;
+  overlay.innerHTML = '';
+  hud.root.inert = false;
+}
 
 const paramsAmbient = new URLSearchParams(location.search);
 let condicions = ambient(paramsAmbient.get('hora') ?? store.get('vilanova-hora'),
@@ -182,9 +198,18 @@ function triaTemps() {
 }
 
 // ---------- Menú ----------
-const etiquetaSo = () => (silenciat() ? 'So: silenciat' : 'So: activat');
+function controlsFeedback(flat = false): Btn[] {
+  const disponible = vibracioDisponible();
+  return [
+    { label: 'So: silenciat', flat, onClick: commutaSo,
+      toggle: { active: () => !silenciat(), activeLabel: 'So: activat' } },
+    { label: disponible ? 'Vibració: desactivada' : 'Vibració: no disponible', flat, onClick: commutaVibracio,
+      toggle: { active: vibracioActiva, activeLabel: 'Vibració: activada', disabled: !disponible } },
+  ];
+}
 
-const etiquetaVibracio = () => vibracioActiva() ? 'Vibració: activada' : 'Vibració: desactivada';
+const etiquetaPunts = (n: number) => `${n} ${n === 1 ? 'punt' : 'punts'}`;
+const etiquetaBitlles = (n: number) => `${n} ${n === 1 ? 'bitlla' : 'bitlles'}`;
 
 function menu() {
   if (S.phase !== 'menu') aturaVibracio();
@@ -194,36 +219,44 @@ function menu() {
   S.ghost = null;
   hud.goal.hidden = true;
   hud.rack.classList.remove('point');
-  const done = store.get('tutorial-fet') === '1';
+  const first = firstSkippedLesson();
+  const done = first < 0 && store.get('tutorial-fet') === '1';
   const regles = store.get('regles-fet') === '1';
-  const best = Number(store.get('millor') ?? 0);
+  const bestLegacy = Number(store.get('millor') ?? 0);
+  const bestQuick = Number(store.get('millor-rapida') ?? 0);
   const bestDaily = Number(store.get('millor-diaria') ?? 0);
+  const marques = bestQuick || bestDaily
+    ? `${bestQuick ? `<p class="best">Millor partida ràpida: ${etiquetaPunts(bestQuick)}</p>` : ''}${bestDaily ? `<p class="best">Millor plantada del dia: ${etiquetaPunts(bestDaily)}</p>` : ''}`
+    : bestLegacy ? `<p class="best">Millor partida: ${etiquetaPunts(bestLegacy)}</p>` : '';
   const avui = diariaGuardada(dailyDate());
   card(
     `<div class="board-sign wood"><h1 class="logo">Bitlla!</h1><div class="board-sub">Bitlles catalanes</div></div>
      <div class="board-paper paper">
-       <p class="tagline">Tomba'n cinc i deixa'n una dreta.</p>
+       <p class="tagline">Tomba’n cinc i deixa’n una dreta.</p>
        <div class="actions" id="menu-actions"></div>
-       ${best ? `<p class="best">Millor partida ràpida: ${best} punts</p>` : ''}
-       ${bestDaily ? `<p class="best">Millor plantada del dia: ${bestDaily} punts</p>` : ''}
+       ${marques}
      </div>`,
     [],
     'board',
   );
   const actions = $('menu-actions');
   const items: Btn[] = [
-    { label: 'Aprèn a jugar', sub: done ? 'Controls i mecàniques' : 'Comença per aquí: 7 lliçons curtes', primary: !done, onClick: () => { skippedLessons.clear(); startTutorial(0); } },
+    {
+      label: first >= 0 ? 'Continua el tutorial' : 'Aprèn a jugar',
+      sub: first >= 0 ? `Des de «${LESSONS[first].title}»` : done ? 'Controls i mecàniques' : 'Comença per aquí: 7 lliçons curtes',
+      primary: !done,
+      onClick: () => startTutorial(Math.max(0, first)),
+    },
     { label: 'Les regles del joc', sub: regles ? 'El reglament de les bitlles catalanes' : 'El reglament real, il·lustrat', onClick: () => showRegles(0) },
     { label: 'Partida ràpida', sub: '9 tirades a 9,5 m', primary: done, onClick: () => startPartida('partida') },
     { label: 'Dos jugadors', sub: 'Per torns, passant-vos el mòbil', onClick: () => duel.demanaNoms() },
-    { label: 'Plantada del dia', sub: avui ? `Avui: ${partidaScore(avui.partida)} punts · nova d'aquí a ${fins(minutsFinsDema())}` : 'Un intent al dia, igual per a tothom', onClick: () => void startDaily() },
+    { label: 'Plantada del dia', sub: avui ? `Avui: ${etiquetaPunts(partidaScore(avui.partida))} · nova d’aquí a ${fins(minutsFinsDema())}` : 'Un intent al dia, igual per a tothom', onClick: () => void startDaily() },
   ];
   if (new URLSearchParams(location.search).get('escenari') !== 'parc') {
     items.push({ label: 'Campanya de Vilanova', sub: 'Temporada ' + temporadaDe(camp.jornada) + ' · jornada ' + diaDe(camp.jornada) + '/' + TEMPORADA, onClick: jornada });
   }
   if (canviaTemps) items.push({label:'Hora i temps',sub:hores[condicions.hora]+' · '+cels[condicions.temps],onClick:triaTemps});
-  items.push({ label: etiquetaSo(), flat: true, onClick: () => { commutaSo(); menu(); } });
-  items.push({ label: etiquetaVibracio(), flat: true, onClick: () => { commutaVibracio(); menu(); } });
+  items.push(...controlsFeedback(true));
   for (const b of items) actions.appendChild(button(b));
   if (potInstallar() && Number(store.get('partides') ?? 0) >= 1) {
     actions.appendChild(button({ label: 'Instal·la Bitlla!', sub: 'Pantalla completa i sense connexió', flat: true, onClick: () => void proposaInstallar(menu) }));
@@ -252,8 +285,7 @@ function targetaPausa() {
   const sub = sortir[S.mode];
   card(`<h2>Pausa</h2>${sub ? '' : '<p class="small">Acaba les tres tirades de la jornada per tornar al menú.</p>'}`, [
     { label: 'Continua', primary: true, onClick: () => { closeCard(); toAim(); } },
-    { label: etiquetaSo(), onClick: () => { commutaSo(); targetaPausa(); } },
-    { label: etiquetaVibracio(), onClick: () => { commutaVibracio(); targetaPausa(); } },
+    ...controlsFeedback(),
     ...(sub ? [{ label: 'Surt al menú', sub, onClick: menu }] : []),
   ]);
 }
@@ -350,13 +382,24 @@ function quizDone(encerts: number, total: number) {
 }
 
 // ---------- Tutorial ----------
-const skippedLessons = new Set<number>();
+const skippedLessons = readSkippedLessons(store.get('tutorial-pendent'));
+const firstSkippedLesson = () => LESSONS.findIndex((_, i) => skippedLessons.has(i));
+
+function saveSkippedLessons() {
+  store.set('tutorial-pendent', [...skippedLessons].join(','));
+}
+
+function finishTutorial() {
+  skippedLessons.clear();
+  saveSkippedLessons();
+  store.set('tutorial-fet', '1');
+}
 
 function startTutorial(i: number) {
   S.mode = 'tutorial';
   S.lesson = i;
   const L = LESSONS[i];
-  if (!L) { store.set('tutorial-fet', '1'); return tutorialDone(); }
+  if (!L) return tutorialDone();
   const step = `<div class="step">Aprèn a jugar · lliçó ${i + 1} de ${LESSONS.length}</div>`;
   if (L.explainOnly) {
     return card(`${step}<h2>${L.title}</h2>${triaArt()}<p>${L.intro}</p>`, [
@@ -366,7 +409,7 @@ function startTutorial(i: number) {
   }
   card(`${step}<h2>${L.title}</h2><p>${L.intro}</p><p class="goal-line">Objectiu: ${L.goal}</p>`, [
     { label: 'Som-hi', primary: true, onClick: () => { closeCard(); setupLesson(L); } },
-    { label: 'Salta el tutorial', flat: true, onClick: () => { store.set('tutorial-fet', '1'); menu(); } },
+    { label: 'Salta el tutorial', flat: true, onClick: () => { finishTutorial(); menu(); } },
   ], 'note');
 }
 
@@ -394,7 +437,7 @@ function lessonSettled() {
   const finished = S.used.length >= S.hand.length || down.every(Boolean) || L.oneShot
     || (L.pubilla !== null && down[L.pubilla]);
   if (L.check(attempt)) {
-    skippedLessons.delete(S.lesson);
+    if (skippedLessons.delete(S.lesson)) saveSkippedLessons();
     tocLlibret();
     vibrate([20, 40, 20]);
     S.phase = 'result';
@@ -408,7 +451,11 @@ function lessonSettled() {
     const feedback = typeof L.fail === 'function' ? L.fail(attempt) : L.fail;
     setTimeout(() => card(`<h2>Gairebé</h2><p>${feedback}</p>`, [
       { label: 'Torna-hi', primary: true, onClick: () => { closeCard(); setupLesson(L); } },
-      { label: 'Salta aquesta lliçó', flat: true, onClick: () => { skippedLessons.add(S.lesson); startTutorial(S.lesson + 1); } },
+      { label: 'Salta aquesta lliçó', flat: true, onClick: () => {
+        skippedLessons.add(S.lesson);
+        saveSkippedLessons();
+        startTutorial(S.lesson + 1);
+      } },
     ], 'note'), 700);
   } else {
     toAim();
@@ -416,7 +463,7 @@ function lessonSettled() {
 }
 
 function tutorialDone() {
-  const first = LESSONS.findIndex((_, i) => skippedLessons.has(i));
+  const first = firstSkippedLesson();
   if (first >= 0) {
     return card(`<h2>Fi del tutorial</h2><p>Has saltat alguna lliçó. Pots reprendre el tutorial a partir de «${LESSONS[first].title}».</p>`, [
       { label: 'Juga una partida', primary: true, onClick: () => startPartida('partida') },
@@ -424,6 +471,7 @@ function tutorialDone() {
       { label: 'Menú', flat: true, onClick: menu },
     ], 'note');
   }
+  finishTutorial();
   const regles = store.get('regles-fet') === '1';
   card(`<div style="text-align:center;padding:6px 0"><span class="stamp green">Après</span></div><h2>Ja saps jugar</h2>
     <p>Ja domines el llançament, la punteria, l'efecte i els bitllots.${regles ? '' : ' Si vols saber com es puntua de debò i per què val més deixar-ne una, llegeix les regles.'}</p>`, [
@@ -522,11 +570,11 @@ function jornada() {
     : `<p class="small">Amb la caixa en negatiu: ${INTERES} ptes d’interès per jornada, sense compres ni camp federat.</p>`;
   card(`<div class="step">Vilanova · ${estacio} · T${temporadaDe(camp.jornada)} · Jornada ${dia}/${TEMPORADA}</div>
     <h2>${veins[i]} et demana un favor</h2>
-    <p>«${v.temor >= TEMOR_ALT ? 'Em fa por quedar curt i per això et demano 8 punts més. ' : ''}Ens falten ${objectiu} punts per guanyar el repte del barri. Me’ls fas en tres tirades des de ${metres(distancia)}?»</p>
+    <p>«${v.temor >= TEMOR_ALT ? 'Em fa por que no n’hi hagi prou. Et demano 8 punts més. ' : ''}Ens falten ${objectiu} punts per guanyar el repte del barri. Me’ls fas en tres tirades des de ${metres(distancia)}?»</p>
     <p class="small">Confiança ${v.confianca} (amb 60, més premi) · Temor ${v.temor} (amb ${TEMOR_ALT}, 8 punts més)</p>
     <p>Caixa ${camp.caixa} ptes · Menjar ${menjar} · Llenya ${camp.reserva ? 'en reserva' : llenya}${interes ? ' · Interès ' + interes : ''}</p>
     ${deute}
-    <p class="small">${pla.wind.every(w => Math.abs(w) < 0.05) ? 'Calma' : 'Vent variable'} · Cobres ${JORNAL} + 1 per cada 4 punts + 1 de material si tots els bitllots que fas servir comencen al 30% o més. El desgast només afecta aquesta prima, mai el vol.${dia === TEMPORADA ? ' Última jornada: després, balanç.' : ''}</p>`, [
+    <p class="small">${pla.wind.slice(0, TIRADES_PER_RONDA).every(w => Math.abs(w) < 0.05) ? 'Calma' : 'Vent variable'} · Cobres ${JORNAL} + 1 per cada 4 punts + 1 de material si tots els bitllots que fas servir comencen al 30% o més. El desgast només afecta aquesta prima, mai el vol.${dia === TEMPORADA ? ' Última jornada: després, balanç.' : ''}</p>`, [
     {
       label: `Accepta · +${premi} ptes o −${APOSTA}`,
       sub: `Fet: confiança +12, temor −8. Fallat: confiança −10, temor +20${camp.jornada >= 3 ? ' i ho sap un altre veí' : ''}`,
@@ -629,10 +677,12 @@ function reprenDiaria(i: Intent) {
   tiradaSettled();
 }
 
-/** Demana l'àlies (un sol cop) i envia la partida al rànquing. */
-async function enviaDiaria(g: DiariaGuardada) {
+/** Demana l'àlies (un sol cop) i envia la partida al rànquing sense bloquejar l'acta local. */
+async function enviaDiaria(g: DiariaGuardada, record = false) {
   const alies = store.get('alies');
-  if (!alies) return demanaAlies(g);
+  if (!alies) return demanaAlies(g, record);
+  g.estat = 'enviant';
+  showActa(g, record);
   try {
     const r = await fetch('/api/daily/score', {
       method: 'POST', headers: { 'content-type': 'application/json' },
@@ -640,14 +690,20 @@ async function enviaDiaria(g: DiariaGuardada) {
     });
     if (r.ok) {
       const j = (await r.json()) as { rank: number; count: number };
-      Object.assign(g, { enviada: true, rank: j.rank, count: j.count });
-      store.set(diariaKey(S.dailyDate), JSON.stringify(g));
+      Object.assign(g, { enviada: true, estat: 'enviada', rank: j.rank, count: j.count });
+    } else if (r.status === 409) {
+      g.estat = 'caducada';
+    } else {
+      g.estat = 'error';
     }
-  } catch { /* sense xarxa: es reintentarà en obrir la plantada */ }
-  showActa(g);
+  } catch {
+    g.estat = 'error';
+  }
+  store.set(diariaKey(S.dailyDate), JSON.stringify(g));
+  if (S.mode === 'daily' && S.phase === 'end' && document.getElementById('throw-detail')) showActa(g, record);
 }
 
-function demanaAlies(g: DiariaGuardada) {
+function demanaAlies(g: DiariaGuardada, record = false) {
   card(`<div class="step">Rànquing de la plantada del dia</div><h2>Com et diem?</h2>
     <p class="small">El teu àlies sortirà al rànquing. Només el demanem una vegada.</p>
     <label class="field"><span>Àlies</span><input id="alies" maxlength="20" autocomplete="nickname" placeholder="p. ex. Pere de Vilanova"></label>
@@ -656,9 +712,13 @@ function demanaAlies(g: DiariaGuardada) {
       const n = netejaAlies(($('alies') as HTMLInputElement).value);
       if (!n) { $('alies-err').hidden = false; return; }
       store.set('alies', n);
-      void enviaDiaria(g);
+      void enviaDiaria(g, record);
     } },
-    { label: 'Ara no', flat: true, onClick: () => showActa(g) },
+    { label: 'Ara no', flat: true, onClick: () => {
+      g.estat = 'ajornada';
+      store.set(diariaKey(S.dailyDate), JSON.stringify(g));
+      showActa(g, record);
+    } },
   ], 'paper');
   setTimeout(() => ($('alies') as HTMLInputElement | null)?.focus(), 50);
 }
@@ -745,7 +805,7 @@ function tiradaSettled() {
 
 function showResult(r: TiradaResult) {
   const big = r.label === 'bitlla' || r.label === 'bitlla d\'or';
-  const title = r.label === 'bitlla d\'or' ? 'Bitlla d\'or!' : r.label === 'bitlla' ? 'Bitlla!' : r.label === 'llenya' ? 'Llenya' : r.knocked === 0 ? 'Res' : `${r.knocked} ${r.knocked === 1 ? 'bitlla' : 'bitlles'}`;
+  const title = r.label === 'bitlla d\'or' ? 'Bitlla d’or!' : r.label === 'bitlla' ? 'Bitlla!' : r.label === 'llenya' ? 'Llenya' : r.knocked === 0 ? 'Res' : etiquetaBitlles(r.knocked);
   const hasNext = S.tirada + 1 < (S.mode === 'campanya' ? TIRADES_PER_RONDA : TOTAL_TIRADES);
   const extra = breakdown(r, hasNext);
   hud.toast.innerHTML = `<b>${title} · +${r.total}</b>${extra ? `<small>${extra}</small>` : ''}`;
@@ -761,7 +821,7 @@ function endPartida() {
   S.phase = 'end';
   comptaPartida();
   const total = partidaScore(S.partida);
-  const key = S.mode === 'daily' ? 'millor-diaria' : 'millor';
+  const key = S.mode === 'daily' ? 'millor-diaria' : 'millor-rapida';
   const best = Number(store.get(key) ?? 0);
   const record = total > best && best > 0;
   if (total > best) store.set(key, String(total));
@@ -769,7 +829,7 @@ function endPartida() {
     // Un sol intent per dia: es desa abans d'enviar-la.
     const g: DiariaGuardada = { partida: S.partida, log: S.log };
     store.set(diariaKey(S.dailyDate), JSON.stringify(g));
-    return void enviaDiaria(g);
+    return void enviaDiaria(g, record);
   }
   showActa(null, record);
 }
@@ -784,17 +844,19 @@ function showActa(g: DiariaGuardada | null, record = false) {
   const text = shareText(p, daily ? `Bitlla! ${S.dailyDate}` : 'Bitlla!') + (daily && g?.rank ? `\n${ordinal(g.rank)} de ${g.count}` : '');
   const bitlles = p.results.filter((r) => r.knocked === 5).length;
   const cell = (i: number, r?: TiradaResult) => r
-    ? `<button type="button" aria-pressed="false" aria-label="Tirada ${i + 1}, ${r.total} punts" data-throw="${i}" class="cell ${r.knocked === 5 ? 'bitlla' : ''}">${r.total}<small>${r.label === 'bitlla d\'or' ? 'or' : r.label === 'bitlla' ? 'bitlla' : r.label === 'llenya' ? 'llenya' : `${r.knocked} tomb.`}</small></button>`
+    ? `<button type="button" aria-pressed="false" aria-label="Tirada ${i + 1}, ${etiquetaPunts(r.total)}" data-throw="${i}" class="cell ${r.knocked === 5 ? 'bitlla' : ''}">${r.total}<small>${r.label === 'bitlla d\'or' ? 'or' : r.label === 'bitlla' ? 'bitlla' : r.label === 'llenya' ? 'llenya' : `${r.knocked} tomb.`}</small></button>`
     : '<div class="cell"></div>';
   const rows = [0, 1, 2].map((rd) => `<div class="rh">Ronda ${rd + 1}</div>${[0, 1, 2].map((t) => cell(rd * 3 + t, p.results[rd * 3 + t])).join('')}`).join('');
   const destacat = destacatPartida(p);
-  const best = Number(store.get(daily ? 'millor-diaria' : 'millor') ?? 0);
-  const posicio = !g?.enviada ? '<p class="small">Pendent d’enviar al rànquing</p>'
-    : g.rank ? `<p class="posicio">${ordinal(g.rank)} de ${g.count} avui</p>` : '<p class="small">Enviat al rànquing</p>';
+  const best = Number(store.get(daily ? 'millor-diaria' : 'millor-rapida') ?? 0);
+  const enviament = estatEnviamentDiaria(g);
+  const posicio = g?.enviada && g.rank
+    ? `<p class="posicio">${ordinal(g.rank)} de ${g.count} avui</p>`
+    : enviament.text ? `<p class="${enviament.classe}">${enviament.text}</p>` : '';
   const estat = daily
     ? `<p class="small">${diariaGuardada(S.dailyDate) ? 'Resultat desat avui' : 'Plantada completada · No s’ha pogut desar al dispositiu'}</p>${posicio}`
     : '';
-  const dema = daily ? `<p class="small">Nova plantada d'aquí a ${fins(minutsFinsDema())}.</p>` : '';
+  const dema = daily ? `<p class="small">Nova plantada d’aquí a ${fins(minutsFinsDema())}.</p>` : '';
   const comparteix = typeof navigator.share === 'function';
   const buttons: Btn[] = [
     { label: 'Copia el resultat', primary: !comparteix, onClick: () => {
@@ -819,15 +881,15 @@ function showActa(g: DiariaGuardada | null, record = false) {
   } });
   if (daily) {
     buttons.push({ label: 'Rànquing del dia', onClick: () => void showRanking() });
-    if (g && !g.enviada) buttons.push({ label: store.get('alies') ? 'Torna a enviar' : 'Envia al rànquing', onClick: () => void enviaDiaria(g) });
+    if (g && enviament.potEnviar) buttons.push({ label: store.get('alies') && g.estat === 'error' ? 'Torna a enviar' : 'Envia al rànquing', onClick: () => void enviaDiaria(g, record) });
   } else buttons.push({ label: 'Torna a jugar', onClick: () => startPartida('partida') });
   buttons.push({ label: 'Menú', flat: true, onClick: menu });
   card(`<div class="acta-head"><span>Acta</span><span>${daily ? S.dailyDate : 'Partida ràpida'}</span></div>
     <div class="acta-grid">${rows}</div>
     <div id="throw-detail" class="throw-detail" aria-live="polite">Toca una tirada per veure com puntua.</div>
     ${destacat ? `<p><b>${destacat}</b></p>` : ''}
-    <div class="acta-total"><div><p class="small">${bitlles} bitlles de 9 tirades</p>
-    ${best ? `<p class="small">Millor ${daily ? 'plantada del dia' : 'partida ràpida'}: ${best} punts</p>` : ''}
+    <div class="acta-total"><div><p class="small">${etiquetaBitlles(bitlles)} de 9 tirades</p>
+    ${best ? `<p class="small">Millor ${daily ? 'plantada del dia' : 'partida ràpida'}: ${etiquetaPunts(best)}</p>` : ''}
     ${estat}${record ? '<span class="stamp gold" style="font-size:20px;margin-top:6px">Rècord</span>' : ''}</div><span class="num">${total}</span></div>
     ${dema}
     <span id="copy-status" role="status"></span><pre hidden class="share" id="share-text">${text}</pre>
@@ -869,6 +931,7 @@ function plant(distance: number, present: boolean[], wind: number) {
 }
 
 function toAim() {
+  hud.root.classList.remove('aiming');
   S.phase = 'aim';
   swipe.enabled = true;
   botoPausa.disabled = false;
@@ -894,7 +957,7 @@ function toAim() {
   hud.readout.hidden = true;
   const m = S.mode === 'tutorial' ? 1 : S.partida.nextMultiplier;
   hud.mult.hidden = m <= 1;
-  hud.mult.textContent = `×${m}`;
+  hud.mult.textContent = formatMult(m);
   scene.showGuide(null);
   renderRack();
   renderPins();
@@ -907,10 +970,17 @@ function renderRack() {
     const b = BITLLOTS[k];
     const el = document.createElement('button');
     el.className = `club ${S.used.includes(i) ? 'used' : ''} ${i === S.selected ? 'sel' : ''}`;
-    el.innerHTML = `${clubIcon(k, 52)}<span>${b.name}${S.mode === 'campanya' ? ' ' + camp.estat[k] + '%' : ''}</span>`;
-    el.setAttribute('aria-label', `Bitllot ${b.name}${S.used.includes(i) ? ', ja llançat' : ''}`);
+    const estat = S.mode === 'campanya' ? `${camp.estat[k]}%` : '';
+    el.innerHTML = `${clubIcon(k, 52)}<span>${b.name}</span>${estat ? `<small>${estat}</small>` : ''}`;
+    el.setAttribute('aria-label', `Bitllot ${b.name}${estat ? ', ' + estat : ''}${S.used.includes(i) ? ', ja llançat' : ''}`);
     el.disabled = S.used.includes(i) || S.phase !== 'aim';
-    el.addEventListener('click', (e) => { e.stopPropagation(); S.selected = i; renderRack(); maIdle(); });
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (swipe.isActive) return;
+      S.selected = i;
+      renderRack();
+      maIdle();
+    });
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
     hud.rack.appendChild(el);
   });
@@ -949,9 +1019,9 @@ function maAlDit(pt: Pt, g: ThrowInput) {
 
 swipe.onStart = (pt) => {
   if (S.phase !== 'aim') return;
+  hud.root.classList.add('aiming');
   hud.hint.hidden = true;
   hud.readout.hidden = true;
-  S.ghost = null;
   hud.ghost.hidden = true;
   maAlDit(pt, { aim: 0, spin: 0, power: 0 });
 };
@@ -967,13 +1037,28 @@ swipe.onMove = (g, path) => {
   fx.update(path, pred.zona, g.spin, g.power, franjaBona(g, spec));
   // Vibració suau a cada esglaó de força i una mica més forta en entrar a la zona bona.
   const esglao = Math.floor(g.power * 10);
-  if (!placa && esglao !== gest.esglao) { if (gest.esglao >= 0) vibrate(4); gest.esglao = esglao; }
   if (pred.zona === 'be' && gest.zona !== 'be') vibrate(16);
+  else if (!placa && gest.esglao >= 0 && esglao !== gest.esglao) vibrate(4);
+  gest.esglao = esglao;
   gest.zona = pred.zona;
 };
-swipe.onCancel = () => { marcaTrajectoria(); scene.showGuide(null); fx.clear(); gest.esglao = -1; gest.zona = ''; hud.readout.hidden = true; if (S.phase === 'aim') { maIdle(); hud.hint.hidden = false; } };
+swipe.onCancel = () => {
+  hud.root.classList.remove('aiming');
+  marcaTrajectoria();
+  scene.showGuide(null);
+  fx.clear();
+  gest.esglao = -1;
+  gest.zona = '';
+  hud.readout.hidden = true;
+  if (S.phase === 'aim') {
+    maIdle();
+    hud.hint.hidden = false;
+    hud.ghost.hidden = !S.ghost;
+  }
+};
 swipe.onRelease = (input) => {
   if (S.phase !== 'aim') return;
+  S.ghost = null;
   unlockAudio();
   const spec = BITLLOTS[S.hand[S.selected]];
   marcaTrajectoria();
@@ -1010,16 +1095,6 @@ function triaArt() {
   return `<div class="picks">${ALL_BITLLOTS.map((k) => `<div class="bitllot-pick static">${clubIcon(k, 84)}<b>${BITLLOTS[k].name}</b><span>${BITLLOTS[k].hint}</span></div>`).join('')}</div>`;
 }
 // ---------- Bucle ----------
-function ghostPos(kind: NonNullable<Lesson['ghost']>, t: number, w: number, h: number) {
-  const u = (t % 2.2) / 1.5;
-  const k = Math.min(1, u);
-  const o = u > 1 ? Math.max(0, 1 - (u - 1) * 2.5) : Math.min(1, u * 8);
-  const x0 = w / 2, y0 = h * 0.86, len = h * 0.42;
-  if (kind === 'straight') return { x: x0, y: y0 - len * k, o };
-  if (kind === 'angle') return { x: x0 + len * 0.32 * k, y: y0 - len * k, o };
-  return { x: x0 + Math.sin(k * Math.PI) * len * 0.25, y: y0 - len * k, o };
-}
-
 let last = performance.now();
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -1028,7 +1103,9 @@ function frame(now: number) {
   const w = stage.clientWidth, h = stage.clientHeight;
 
   if (field && (S.phase === 'flight' || S.phase === 'aim' || S.phase === 'result')) {
-    const permetSuspens = !placa && !movimentReduit.matches && S.phase === 'flight';
+    const lesson = S.mode === 'tutorial' ? LESSONS[S.lesson]?.id : null;
+    const permetSuspens = !placa && !movimentReduit.matches && S.phase === 'flight'
+      && (lesson === null || lesson === 'deixan-una' || lesson === 'pubilla');
     if (!permetSuspens) S.timeScale = 1;
     // El recompte queda fix mentre apuntem o mostrem el resultat.
     if (S.phase === 'flight') S.acc += dt * S.timeScale;
@@ -1070,8 +1147,7 @@ function frame(now: number) {
     }
     const detall = suspens?.detall ? ps[suspens.index] : null;
     const camMode = S.phase === 'aim' ? 'aim' : !detall && club && club.z > 2.2 ? 'follow' : 'pins';
-    // Plaça manté l'eix del tir i deixa que el moviment de les bitlles expliqui el cop.
-    scene.updateCamera(placa && movimentReduit.matches ? 'aim' : camMode, club, dt, false, detall, placa);
+    scene.updateCamera(movimentReduit.matches ? 'aim' : camMode, club, dt, false, detall, placa);
 
     // Transportador.
     if (suspens?.llindar && ps[suspens.index]) {
@@ -1090,8 +1166,8 @@ function frame(now: number) {
   }
 
   // Mà fantasma (tutorial).
-  if (S.ghost && S.phase === 'aim') {
-    const g = ghostPos(S.ghost, S.t, w, h);
+  if (S.ghost && S.phase === 'aim' && !swipe.isActive) {
+    const g = ghostPos(S.ghost, movimentReduit.matches ? 0.75 : S.t, w, h);
     hud.ghost.hidden = false;
     hud.ghost.style.transform = `translate(${g.x - 22}px, ${g.y - 22}px)`;
     hud.ghost.style.opacity = String(g.o);

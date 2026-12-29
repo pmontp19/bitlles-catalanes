@@ -9,6 +9,16 @@ import type { Zona } from './scene';
 const COLOR: Record<Zona, string> = { curt: '#7fb2ff', be: '#3ecf6e', llarg: '#ff6a4a' };
 const TEXT: Record<Zona, string> = { curt: 'curt', be: 'bé!', llarg: 'llarg' };
 
+/** Reserva espai per al vent i l'etiqueta de força a dalt, i per al bastidor a baix. */
+export function gaugeBounds(y: number, r: Pick<DOMRect, 'top' | 'bottom' | 'height'>) {
+  const curt = r.height < 460;
+  const top = r.top + (curt ? 110 : 70);
+  const bottom = r.bottom - 110;
+  const gh = curt ? Math.max(1, Math.min(100, bottom - top)) : 120;
+  const gy = Math.max(top, Math.min(y - gh / 2, bottom - gh));
+  return { gh, gy };
+}
+
 export class GestFx {
   previous?: number;
   private ctx: CanvasRenderingContext2D;
@@ -100,7 +110,8 @@ export class GestFx {
     if (this.fade === 0) {
       const side = efecte ? -dir : b.x > r.left + r.width * 0.7 ? -1 : 1;
       const gx = Math.max(r.left + 26, Math.min(r.right - 26, b.x + side * 58));
-      const gh = 120, gw = 12, gy = Math.min(Math.max(b.y - gh / 2, r.top + 70), r.bottom - gh - 110);
+      const gw = 12;
+      const { gh, gy } = gaugeBounds(b.y, r);
       c.fillStyle = 'rgba(20,24,22,.55)';
       roundRect(c, gx - gw / 2 - 3, gy - 3, gw + 6, gh + 6, 9); c.fill();
       c.fillStyle = COLOR[this.zona];

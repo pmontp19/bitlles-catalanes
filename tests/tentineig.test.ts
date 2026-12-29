@@ -1,15 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { formatAngle, Tentineig } from '../src/game/tentineig';
 
-function pas(t: Tentineig, temps: number, angle: number, velocitat = 1, altra = 0, tombades = 4) {
+function pas(t: Tentineig, temps: number, angle: number, velocitat = 1, altra = 0, tombades = 4, used = 3) {
   const angles = [angle, tombades === 5 ? 90 : 12, 90, 90, 90, 90];
   for (let i = 2 + tombades; i < 6; i++) angles[i] = 0;
   return t.actualitza(angles, [velocitat, altra, 0, 0, 0, 0], temps, {
-    down: angles.map(a => a > 45), pubilla: 0, used: 2, multiplier: 1.5,
+    down: angles.map(a => a > 45), pubilla: 0, used, multiplier: 1.5,
   });
 }
 
 describe('suspens durant el tentineig', () => {
+  it.each([1, 2, 3])('entre quatre i cinc només enfoca al darrer bitllot (tir %i)', used => {
+    const t = new Tentineig();
+    for (const temps of [0, 1]) {
+      const focus = pas(t, temps, 41, 1, 0, 4, used);
+      if (used < 3) expect(focus).toBeNull();
+      else expect(focus?.llindar).toBe(true);
+    }
+    expect(t.activat).toBe(used === 3);
+  });
+
   it.each([[41, 0], [41, 0.02], [80, 1]])('ignora una inclinació de %i° a %f rad/s', (angle, velocitat) => {
     const t = new Tentineig();
     for (let i = 0; i < 180; i++) expect(pas(t, i / 60, angle, velocitat)).toBeNull();
@@ -49,11 +59,11 @@ describe('suspens durant el tentineig', () => {
     expect(batecs.at(-1)! - batecs.at(-2)!).toBeLessThan(batecs[1] - batecs[0]);
   });
 
-  it('segueix la pubilla entre bitlla d’or i llenya a banda i banda dels 45°', () => {
+  it.each([1, 2, 3])('segueix la pubilla entre bitlla d’or i llenya a cada tir (%i)', used => {
     const t = new Tentineig();
-    expect(pas(t, 0, 44, 1, 0, 5)).toMatchObject({ index: 0, llindar: true, detall: false, batec: false });
-    expect(pas(t, 1, 46, 1, 0, 5)).toMatchObject({ index: 0, llindar: true, detall: true, batec: true });
-    expect(pas(t, 1.1, 60, 1, 0, 5)).toBeNull();
+    expect(pas(t, 0, 44, 1, 0, 5, used)).toMatchObject({ index: 0, llindar: true, detall: false, batec: false });
+    expect(pas(t, 1, 46, 1, 0, 5, used)).toMatchObject({ index: 0, llindar: true, detall: true, batec: true });
+    expect(pas(t, 1.1, 60, 1, 0, 5, used)).toBeNull();
   });
 
   it('tolera un canvi de sentit, acaba en repòs i no enfoca cap altra bitlla', () => {

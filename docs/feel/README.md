@@ -12,11 +12,11 @@ Run `npm run dev` and open the local address with one of these query strings. St
 
 | Mode | Question | Design |
 |---|---|---|
-| No query or `?feel=base` | What does the established game deliver? | Original guide, three-quarter camera, chase, wobble, protractor and audio. |
-| `?feel=ofici` | Can I plan a better second shot? | Keep spectacle. Replace the generic reminder after a throw with a settled objective. A small triangle beside the gauge marks previous power within the tirada. It is a reference, never an optimum. Indicate the wind omission when the wind chip is visible, and the remaining accepted campaign target. |
-| `?feel=placa` | Can physical contact and the sight of a survivor carry the emotion? | Higher, nearly frontal observation. Full-speed play without the angle insert, beat or cut-in. Keep the range-entry pulse and release. Detect wood at physics frequency, group tactile impacts and let only gold draw applause from the result. Regular bitlla gets a single pulse. Fixed aim view with reduced motion. Tutorial completion and campaign applause remain separate. |
+| No query or `?feel=base` | What does the established game deliver? | Shared defaults: lower chalkboard result above the rack, separated current/next bonuses, per-step wood detection with grouped impact haptics, independent vibration toggle, unified decisive-pin focus, release-synced settled-pin guide with `Guia sense vent`, live accepted campaign goal, and original three-quarter Vilanova camera. |
+| `?feel=ofici` | Can I plan a better second shot? | Adds mid-tirada settled target coaching (`nextTarget`) and a previous-power reference triangle beside the gauge. |
+| `?feel=placa` | Can physical contact and the sight of a survivor carry the emotion? | Higher, nearly frontal observation. Full-speed play without the angle insert, beat or cut-in. Keep the range-entry pulse and release. Let only gold draw applause from the result, with a single pulse for regular bitlla. |
 
-All three modes now show the outcome and credited points above the rack. The chalkboard distinguishes the current bonus from the multiplier earned for the next turn and omits the latter on the last turn. In short landscape views, the rack and result sit together at the lower left. The comparison below records the original experiment, before this layout became the default.
+All three modes now share the promoted defaults above (keeping the original three-quarter camera in `base` and `ofici`). The comparison below records the original baseline-versus-prototype experiment before those defaults were promoted.
 
 No changed ballistics, invisible assistance, changed score, new currency, remote analytics or forced replay. The real sport, Catalan copy, wood, sauló, neighbour relationships and local weather remain the design constraints.
 

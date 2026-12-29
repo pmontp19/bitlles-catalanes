@@ -5,6 +5,7 @@ import {
   type Duel, type Jugador,
 } from './game/duel';
 import { netejaAlies } from './game/diaria';
+import { formatMult } from './game/feel';
 import { planFromSeed, rondaOf, TOTAL_TIRADES, type BitllotKind, type DailyPlan, type Partida, type TiradaResult } from './game/rules';
 
 type Boto = { label: string; primary?: boolean; flat?: boolean; onClick: () => void };
@@ -49,14 +50,19 @@ export function creaDuel(joc: Joc) {
   function relleu() {
     const i = jugadorDelTorn(duel), t = tiradaDelTorn(duel);
     const punts = totals(duel);
-    const { nextMultiplier, gapToTie } = estatRelleu(duel);
+    const { nextMultiplier, gapToTie, minToWin } = estatRelleu(duel);
     $('hud').hidden = true;
     joc.S.phase = 'card';
+    const repte = gapToTie
+      ? `<p>${gapToTie === 1 ? 'Et falta 1 punt' : `Et falten ${gapToTie} punts`} per empatar</p>`
+      : minToWin
+        ? `<p>Amb ${minToWin} ${minToWin === 1 ? 'punt' : 'punts'}, guanyes</p>`
+        : '';
     joc.card(`<div class="step">Tirada ${t + 1} de ${TOTAL_TIRADES} · Ronda ${rondaOf(t) + 1}</div>
       <p class="relleu-passa">Passa el mòbil. Li toca a</p><h2 class="relleu-nom"></h2>
       <div class="relleu-marcador">${punts.map((p, k) => `<div class="${k === i ? 'torn' : ''}"><span></span><b>${p}</b></div>`).join('')}</div>
-      ${nextMultiplier > 1 ? `<p>Bonus actiu: ×${String(nextMultiplier).replace('.', ',')} pels bitllots estalviats</p>` : ''}
-      ${gapToTie ? `<p>${gapToTie === 1 ? 'Et falta 1 punt' : `Et falten ${gapToTie} punts`} per empatar</p>` : ''}`,
+      ${nextMultiplier > 1 ? `<p>Bonus actiu: ${formatMult(nextMultiplier)} pels bitllots estalviats</p>` : ''}
+      ${repte}`,
       [{ label: 'Som-hi', primary: true, onClick: juga }], 'note');
     escriu('.relleu-nom', duel.jugadors[i].nom);
     document.querySelectorAll('.relleu-marcador span').forEach((el, k) => { el.textContent = duel.jugadors[k].nom; });

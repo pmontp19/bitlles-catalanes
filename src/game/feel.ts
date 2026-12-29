@@ -1,8 +1,26 @@
 import { STEP, type Field } from './physics';
 import { multiplierFromSaved, type Partida, type TiradaResult } from './rules';
+import type { DiariaGuardada } from './intent';
 
 export function feelMode(value: string | null) {
   return value === 'ofici' || value === 'placa' ? value : 'base';
+}
+
+export function formatMult(m: number) {
+  return '×' + String(m).replace('.', ',');
+}
+
+export function estatEnviamentDiaria(g: DiariaGuardada | null): { text: string; potEnviar: boolean; classe: 'posicio' | 'small' } {
+  if (!g) return { text: '', potEnviar: false, classe: 'small' };
+  if (g.enviada || g.estat === 'enviada') {
+    return g.rank
+      ? { text: '', potEnviar: false, classe: 'posicio' }
+      : { text: 'Enviat al rànquing', potEnviar: false, classe: 'small' };
+  }
+  if (g.estat === 'enviant') return { text: 'Enviant al rànquing…', potEnviar: false, classe: 'small' };
+  if (g.estat === 'caducada') return { text: 'Plantada tancada · Ja no s’admeten enviaments d’aquest dia', potEnviar: false, classe: 'small' };
+  if (g.estat === 'ajornada') return { text: 'Encara no enviat al rànquing', potEnviar: true, classe: 'small' };
+  return { text: 'No s’ha pogut enviar · Pendent de reintentar', potEnviar: true, classe: 'small' };
 }
 
 /** Només dades confirmades. La guia no simula ni rebots ni vent. */
@@ -29,9 +47,9 @@ export function destacatPartida(p: Partida) {
 
 export function breakdown(r: TiradaResult, hasNext: boolean) {
   return [
-    r.bitllaOr ? 'Pubilla dreta ×2' : r.knocked === 6 ? 'Cap dreta' : '',
-    r.multiplier > 1 ? 'Bonus ×' + r.multiplier : '',
-    r.saved && hasNext ? 'Següent ×' + multiplierFromSaved(r.saved) : '',
+    r.bitllaOr ? 'Pubilla dreta\u00A0×2' : r.knocked === 6 ? 'Cap dreta' : '',
+    r.multiplier > 1 ? 'Bonus\u00A0' + formatMult(r.multiplier) : '',
+    r.saved && hasNext ? 'Següent\u00A0' + formatMult(multiplierFromSaved(r.saved)) : '',
   ].filter(Boolean).join(' · ');
 }
 
