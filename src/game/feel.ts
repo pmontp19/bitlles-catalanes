@@ -1,3 +1,4 @@
+import { STEP, type Field } from './physics';
 import { multiplierFromSaved, type TiradaResult } from './rules';
 
 export function feelMode(value: string | null) {
@@ -22,19 +23,48 @@ export function breakdown(r: TiradaResult, hasNext: boolean) {
   ].filter(Boolean).join(' · ');
 }
 
-/** Mateix detector de moviment, mostrejat a cada pas de Rapier.
- * Un sol atac per bitlla i llançament. No equival a un sensor de col·lisions. */
-export class WoodAttacks {
-  private speed = new Float32Array(6);
-  private heard = new Set<number>();
-  private lastPulse = -Infinity;
+export function celebracio(r: TiradaResult, placa: boolean, tensio: boolean) {
+  if (r.knocked !== 5) return null;
+  if (placa) return r.bitllaOr ? 'aplaudiments' : null;
+  return tensio ? 'aplaudiments' : 'cheer';
+}
 
-  sample(i: number, v: number) {
-    const onset = this.speed[i] < .25 && v > .6 && !this.heard.has(i);
-    this.speed[i] = v;
-    if (!onset) return 0;
-    this.heard.add(i);
-    return Math.min(1, v / 3);
+const QUIET_STEPS = Math.ceil(.1 / STEP);
+
+/** Mostreig de moviment a cada pas de Rapier, sense modificar els cossos. */
+export class WoodAttacks {
+  private quiet = new Uint8Array(6).fill(QUIET_STEPS);
+  private lastPulse = -Infinity;
+  private previous;
+
+  constructor(pins: Field['pins'] = []) {
+    this.previous = pins.map(pin => pin?.translation());
+  }
+
+  sample(i: number, speed: number) {
+    // Un cop rearmada, la bitlla pot accelerar gradualment fins al llindar.
+    if (this.quiet[i] < QUIET_STEPS) {
+      this.quiet[i] = speed < .25 ? this.quiet[i] + 1 : 0;
+      return 0;
+    }
+    if (speed <= .6) return 0;
+    this.quiet[i] = 0;
+    return Math.min(1, speed / 3);
+  }
+
+  step(field: Field, knock: (strength: number, pitch: number, x: number) => void) {
+    let strongest = 0;
+    field.pins.forEach((pin, i) => {
+      const prev = this.previous[i];
+      if (!pin || !prev) return;
+      const p = pin.translation();
+      this.previous[i] = p;
+      const speed = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) / STEP;
+      const strength = this.sample(i, speed);
+      if (strength) knock(strength, 1 + i * .04, p.x);
+      strongest = Math.max(strongest, strength);
+    });
+    return this.pulse(field.time, strongest);
   }
 
   pulse(time: number, strength: number) {

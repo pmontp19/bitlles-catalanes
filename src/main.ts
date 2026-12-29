@@ -1,4 +1,4 @@
-import { breakdown, feelMode, nextTarget, WoodAttacks } from './game/feel';
+import { breakdown, celebracio, feelMode, nextTarget, WoodAttacks } from './game/feel';
 import { ambient, cels, hores, type Ambient } from './game/temps';
 import {
   APOSTA, balanc, compra, diaDe, ENCARRECS_PISTA, INTERES, JORNAL, novaTemporada, potPistaGran, PREU_PISTA, previsio,
@@ -11,7 +11,10 @@ import { GameScene } from './game/scene';
 import { creaDuel } from './duel-ui';
 import { SwipeInput } from './game/input';
 import { Tentineig } from './game/tentineig';
-import { aplaudiments, batec, caiguda, cheer, commutaSo, knock, llancament, silenciat, unlockAudio, vibrate } from './game/feedback';
+import {
+  aplaudiments, aturaVibracio, batec, caiguda, cheer, commutaSo, commutaVibracio, knock, llancament,
+  silenciat, tocLlibret, unlockAudio, vibracioActiva, vibrate,
+} from './game/feedback';
 import { LESSONS, type Lesson } from './game/tutorial';
 import { PAGINES, questionari, type Pregunta } from './game/regles';
 import { clubIcon } from './game/art';
@@ -53,7 +56,7 @@ const movimentReduit = matchMedia('(prefers-reduced-motion: reduce)');
 const feel = feelMode(new URLSearchParams(location.search).get('feel'));
 hud.root.dataset.feel = feel;
 const placa = feel === 'placa';
-let attacks = new WoodAttacks();
+let attacks: WoodAttacks;
 const swipe = new SwipeInput(stage);
 const fx = new GestFx($<HTMLCanvasElement>('fx'));
 /** Feedback del gest: última previsió (es deixa atenuada durant el vol) i esglaó de força (per a la vibració). */
@@ -79,7 +82,6 @@ const S = {
   slowBudget: 0,
   acc: 0,
   t: 0,
-  lastPinPos: [] as ({ x: number; y: number; z: number; v?: number } | null)[],
   clubWasAir: false,
   ghost: null as Lesson['ghost'] | null,
 };
@@ -183,7 +185,10 @@ function triaTemps() {
 // ---------- Menú ----------
 const etiquetaSo = () => (silenciat() ? 'So: silenciat' : 'So: activat');
 
+const etiquetaVibracio = () => vibracioActiva() ? 'Vibració: activada' : 'Vibració: desactivada';
+
 function menu() {
+  if (S.phase !== 'menu') aturaVibracio();
   S.phase = 'menu';
   hud.root.hidden = true;
   // Restes d'una lliçó deixada a mitges.
@@ -217,6 +222,7 @@ function menu() {
   }
   if (canviaTemps) items.push({label:'Hora i temps',sub:hores[condicions.hora]+' · '+cels[condicions.temps],onClick:triaTemps});
   items.push({ label: etiquetaSo(), flat: true, onClick: () => { commutaSo(); menu(); } });
+  items.push({ label: etiquetaVibracio(), flat: true, onClick: () => { commutaVibracio(); menu(); } });
   for (const b of items) actions.appendChild(button(b));
   if (potInstallar() && Number(store.get('partides') ?? 0) >= 1) {
     actions.appendChild(button({ label: 'Instal·la Bitlla!', sub: 'Pantalla completa i sense connexió', flat: true, onClick: () => void proposaInstallar(menu) }));
@@ -246,6 +252,7 @@ function targetaPausa() {
   card(`<h2>Pausa</h2>${sub ? '' : '<p class="small">Acaba les tres tirades de la jornada per tornar al menú.</p>'}`, [
     { label: 'Continua', primary: true, onClick: () => { closeCard(); toAim(); } },
     { label: etiquetaSo(), onClick: () => { commutaSo(); targetaPausa(); } },
+    { label: etiquetaVibracio(), onClick: () => { commutaVibracio(); targetaPausa(); } },
     ...(sub ? [{ label: 'Surt al menú', sub, onClick: menu }] : []),
   ]);
 }
@@ -321,7 +328,7 @@ function showPregunta(qs: Pregunta[], i: number, encerts: number) {
       const why = $('why');
       why.hidden = false;
       why.textContent = `${ok ? 'Correcte! ' : ''}${q.why}`;
-      if (ok) { cheer(false); vibrate(15); } else vibrate([30, 40, 30]);
+      if (ok) { tocLlibret(); vibrate(15); } else vibrate([30, 40, 30]);
       $('bk-next').appendChild(button({ label: i + 1 < qs.length ? 'Següent ›' : 'Resultat ›', primary: true, onClick: () => showPregunta(qs, i + 1, encerts + (ok ? 1 : 0)) }));
     });
     tickets.appendChild(t);
@@ -383,7 +390,7 @@ function lessonSettled() {
   const ok = L.check({ down, startDown: S.startDown, pubilla: S.pubilla, inputs: S.inputs, kinds: S.used.map((i) => S.hand[i]) });
   const outOfClubs = S.used.length >= S.hand.length || down.filter(Boolean).length >= 5 || !!L.oneShot;
   if (ok) {
-    cheer(true);
+    tocLlibret();
     vibrate([20, 40, 20]);
     S.phase = 'result';
     hud.rack.classList.remove('point');
@@ -601,7 +608,6 @@ function reprenDiaria(i: Intent) {
   botoPausa.disabled = true;
   hud.hint.hidden = true;
   scene.showHand(null);
-  S.lastPinPos = field.pinStates().map((p) => (p ? { x: p.x, y: p.y, z: p.z } : null));
   scene.sync(field.pinStates(), field.clubStates(), S.pubilla, field.down(), S.t, false);
   renderRack();
   renderPins();
@@ -703,7 +709,7 @@ function tiradaSettled() {
   apunta((i) => ambTirada(i, S.log[S.log.length - 1]));
   S.phase = 'result';
   hud.goal.hidden = true;
-  showResult(r);
+  const resposta = showResult(r);
   if (S.mode === 'duel') return duel.anota(r);
   hud.score.textContent = String(partidaScore(S.partida));
   setTimeout(() => {
@@ -712,7 +718,7 @@ function tiradaSettled() {
     if (S.mode === 'campanya' && S.tirada >= TIRADES_PER_RONDA) {
       S.phase = 'end';
       hud.root.hidden = true;
-      if (acceptat && partidaScore(S.partida) >= previsio(camp, campGran).objectiu) aplaudiments();
+      if (!resposta && acceptat && partidaScore(S.partida) >= previsio(camp, campGran).objectiu) aplaudiments();
       desa(balanc(camp, acceptat, partidaScore(S.partida), usos, campGran));
       return cronica();
     }
@@ -729,13 +735,11 @@ function showResult(r: TiradaResult) {
   const extra = breakdown(r, hasNext);
   hud.toast.innerHTML = `<b>${title} · +${r.total}</b>${extra ? `<small>${extra}</small>` : ''}`;
   hud.toast.className = `toast show ${big ? 'big' : ''}`;
-  if (placa) {
-    if (r.bitllaOr) aplaudiments();
-    if (big) vibrate(r.bitllaOr ? [24, 55, 36] : 24);
-    return;
-  }
-  if (big && tensio.activat) aplaudiments();
-  if (big) { cheer(r.bitllaOr); vibrate([30, 60, 30, 60, 60]); }
+  const resposta = celebracio(r, placa, tensio.activat);
+  if (resposta === 'aplaudiments') aplaudiments();
+  else if (resposta === 'cheer') cheer(r.bitllaOr);
+  if (big) vibrate(placa ? (r.bitllaOr ? [24, 55, 36] : 24) : [30, 60, 30, 60, 60]);
+  return resposta;
 }
 
 function endPartida() {
@@ -832,7 +836,6 @@ function plant(distance: number, present: boolean[], wind: number) {
   field.plant(present);
   scene.setDistance(distance);
   scene.plant(present);
-  S.lastPinPos = field.pinStates().map((p) => (p ? { x: p.x, y: p.y, z: p.z } : null));
   scene.updateCamera('aim', undefined, 0, true);
   hud.root.hidden = false;
   hud.root.classList.toggle('duel', S.mode === 'duel');
@@ -949,7 +952,7 @@ swipe.onRelease = (input) => {
   S.inputs.push(input);
   S.phase = 'flight';
   S.acc = 0;
-  if (placa) attacks = new WoodAttacks();
+  attacks = new WoodAttacks(field.pins);
   S.slowBudget = movimentReduit.matches || placa ? 0 : 0.45;
   S.timeScale = 1;
   tensio = new Tentineig();
@@ -1007,38 +1010,16 @@ function frame(now: number) {
     if (wobble >= 0) S.slowBudget -= dt;
     // El recompte queda fix mentre apuntem o mostrem el resultat.
     if (S.phase === 'flight') S.acc += dt * S.timeScale;
-    let n = 0, strongest = 0;
+    let n = 0;
     while (S.phase === 'flight' && S.acc >= STEP && n < 10 && !field.settled()) {
       field.step();
-      if (placa) field.pins.forEach((pin, i) => {
-        const prev = S.lastPinPos[i];
-        if (!pin || !prev) return;
-        const p = pin.translation();
-        const speed = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) / STEP;
-        S.lastPinPos[i] = p;
-        const strength = attacks.sample(i, speed);
-        if (strength) knock(strength, 1 + i * .04, p.x);
-        strongest = Math.max(strongest, strength);
-      });
+      const pulse = attacks.step(field, knock);
+      if (pulse) vibrate(pulse);
       S.acc -= STEP;
       n++;
     }
 
-    // Cops: so i vibració quan una bitlla es posa en moviment de cop.
     const ps = field.pinStates();
-    const pulse = attacks.pulse(field.time, strongest);
-    if (pulse) vibrate(pulse);
-    if (!placa) ps.forEach((p, i) => {
-      const prev = S.lastPinPos[i];
-      if (!p || !prev || !n) return;
-      const v = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) / (n * STEP);
-      if (v > 0.6 && (prev.v ?? 0) < 0.25) {
-        const intensitat = Math.min(1, v / 3);
-        knock(intensitat, 1 + i * 0.04, p.x);
-        vibrate(Math.round(5 + intensitat * 10));
-      }
-      S.lastPinPos[i] = { x: p.x, y: p.y, z: p.z, v };
-    });
     const clubs = field.clubStates();
     const club = clubs[clubs.length - 1];
     const live = field.clubs[field.clubs.length - 1];
@@ -1066,7 +1047,6 @@ function frame(now: number) {
       hud.prot.style.transform = `translate(${sp.x - 50}px, ${sp.y - 90}px)`;
       const a = tilts[wobble];
       hud.prot.innerHTML = `<svg viewBox="0 0 100 100"><path d="M50 90 L50 20" stroke="#fff" stroke-width="1.5" opacity=".5"/><path d="M50 90 L99.5 40.5" stroke="var(--gold)" stroke-width="2" stroke-dasharray="4 3"/><path d="M50 90 L${50 + 70 * Math.sin((a * Math.PI) / 180)} ${90 - 70 * Math.cos((a * Math.PI) / 180)}" stroke="${a > 45 ? 'var(--danger)' : '#fff'}" stroke-width="4" stroke-linecap="round"/></svg><b>${(90 - a).toFixed(0)}°</b>`;
-      if (!detall && Math.floor(S.t * 12) % 2 === 0) vibrate(4);
     } else hud.prot.hidden = true;
 
     if (S.phase === 'flight' && field.settled()) {

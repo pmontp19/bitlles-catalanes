@@ -1,10 +1,26 @@
 // So i vibració. Aïllat perquè a l'app nativa (Capacitor) es pugui substituir per Haptics natiu.
 let ctx: AudioContext | null = null;
-let fusta: AudioBuffer, saulo: AudioBuffer, aire: AudioBuffer;
+let fusta: AudioBuffer, saulo: AudioBuffer, aire: AudioBuffer, mans: AudioBuffer;
 let ultimCop = -1;
 /** Tot el so passa per aquest guany; la vibració no. */
 let sortida: GainNode;
 const CLAU_SO = 'so';
+const CLAU_VIBRACIO = 'vibracio';
+let vibra = true;
+try { vibra = localStorage.getItem(CLAU_VIBRACIO) !== '0'; } catch { /* sense emmagatzematge */ }
+
+export function vibracioActiva() { return vibra; }
+
+export function aturaVibracio() {
+  try { navigator.vibrate?.(0); } catch { /* sense vibració */ }
+}
+
+export function commutaVibracio() {
+  vibra = !vibra;
+  if (!vibra) aturaVibracio();
+  try { localStorage.setItem(CLAU_VIBRACIO, vibra ? '1' : '0'); } catch { /* sense emmagatzematge */ }
+}
+
 let mut = false;
 try { mut = localStorage.getItem(CLAU_SO) === '0'; } catch { /* sense emmagatzematge */ }
 
@@ -26,14 +42,15 @@ export function unlockAudio() {
       fusta = mostra(ctx, 'fusta');
       saulo = mostra(ctx, 'saulo');
       aire = mostra(ctx, 'aire');
+      mans = mostra(ctx, 'mans');
     } catch { ctx = null; }
   }
   if (ctx?.state === 'suspended') void ctx.resume().catch(() => {});
 }
 
 // Generem les mostres una sola vegada per no carregar el fotograma del xoc.
-function mostra(audio: AudioContext, tipus: 'fusta' | 'saulo' | 'aire') {
-  const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * 0.22), audio.sampleRate);
+function mostra(audio: AudioContext, tipus: 'fusta' | 'saulo' | 'aire' | 'mans') {
+  const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * (tipus === 'mans' ? .09 : .22)), audio.sampleRate);
   const dades = buffer.getChannelData(0);
   let greu = 0, agut = 0;
   for (let i = 0; i < dades.length; i++) {
@@ -52,6 +69,8 @@ function mostra(audio: AudioContext, tipus: 'fusta' | 'saulo' | 'aire') {
       // El bitllot s'enfonsa un moment i arrossega la grava en lliscar.
       dades[i] = (0.46 * Math.sin(157 * fase) + greu) * Math.exp(-56 * t)
         + (agut - greu) * (0.32 + 0.12 * Math.sin(43 * fase)) * Math.exp(-19 * t);
+    } else if (tipus === 'mans') {
+      dades[i] = soroll * Math.exp(-7 * i / dades.length);
     } else {
       dades[i] = greu * Math.sin(Math.PI * i / dades.length) ** 3;
     }
@@ -93,7 +112,12 @@ export function knock(hard = 0.5, pitch = 1, x = 0) {
 }
 
 export function vibrate(pattern: number | number[]) {
+  if (!vibracioActiva()) return;
   try { navigator.vibrate?.(pattern); } catch { /* iOS Safari no ho suporta */ }
+}
+
+export function tocLlibret() {
+  if (ctx) reprodueix(ctx, mans, .12, 1.6, ctx.currentTime);
 }
 
 export function cheer(big: boolean) {
@@ -117,16 +141,8 @@ export function cheer(big: boolean) {
 // Aplaudiments curts de la grada, amb cops de mans desfasats.
 export function aplaudiments() {
   if (!ctx) return;
-  const soroll = ctx.createBuffer(1, Math.floor(ctx.sampleRate * .09), ctx.sampleRate);
-  const samples = soroll.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * Math.exp(-7 * i / samples.length);
   for (let i = 0; i < 24; i++) {
-    const cop = ctx.createBufferSource(), gain = ctx.createGain();
-    cop.buffer = soroll;
-    cop.playbackRate.value = .6 + Math.random() * .5;
-    gain.gain.value = .09 * (1 - i / 30);
-    cop.connect(gain).connect(sortida);
-    cop.start(ctx.currentTime + i * .04 + Math.random() * .08);
+    reprodueix(ctx, mans, .09 * (1 - i / 30), .6 + Math.random() * .5, ctx.currentTime + i * .04 + Math.random() * .08);
   }
 }
 
