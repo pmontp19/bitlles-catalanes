@@ -213,6 +213,14 @@ export class Field {
     }
   }
 
+  guia(input: ThrowInput, spec: BitllotSpec) {
+    const pred = prediuTrajectoria(input, this.distance, spec);
+    const pins = this.pinStates().map((p, k) => p ? [p.x, p.z] as const : PIN_LAYOUT[k]);
+    const down = this.down();
+    const toca = bitllesEnCami(pred, pins).map((hit, k) => hit && !down[k]);
+    return { ...pred, toca };
+  }
+
   pinStates(): (BodyState | null)[] {
     return this.pins.map((b) => {
       if (!b) return null;

@@ -5,11 +5,11 @@ import {
   recupera, TEMOR_ALT, TEMPORADA, temporadaDe, veins, veredicte, type Campanya,
 } from './game/campanya';
 import './style.css';
-import { bitllesEnCami, Field, initPhysics, launchFromInput, prediuTrajectoria, STEP, zonaDeCaiguda, type ThrowInput } from './game/physics';
+import { Field, initPhysics, launchFromInput, STEP, zonaDeCaiguda, type ThrowInput } from './game/physics';
 import { GestFx } from './game/gest-fx';
 import { GameScene } from './game/scene';
 import { creaDuel } from './duel-ui';
-import { SwipeInput } from './game/input';
+import { SwipeInput, type Pt } from './game/input';
 import { formatAngle, Tentineig } from './game/tentineig';
 import {
   aplaudiments, aturaVibracio, batec, caiguda, cheer, commutaSo, commutaVibracio, knock, llancament,
@@ -59,8 +59,7 @@ const placa = feel === 'placa';
 let attacks: WoodAttacks;
 const swipe = new SwipeInput(stage);
 const fx = new GestFx($<HTMLCanvasElement>('fx'));
-/** Feedback del gest: última previsió (es deixa atenuada durant el vol) i esglaó de força (per a la vibració). */
-const gest = { pred: null as ReturnType<typeof prediuTrajectoria> | null, toca: [] as boolean[], esglao: -1, zona: '' as string };
+const gest = { esglao: -1, zona: '' as string };
 
 const S = {
   mode: 'partida' as Mode,
@@ -211,7 +210,7 @@ function menu() {
   );
   const actions = $('menu-actions');
   const items: Btn[] = [
-    { label: 'Aprèn a jugar', sub: done ? 'Controls i mecàniques' : 'Comença per aquí: 7 lliçons curtes', primary: !done, onClick: () => startTutorial(0) },
+    { label: 'Aprèn a jugar', sub: done ? 'Controls i mecàniques' : 'Comença per aquí: 7 lliçons curtes', primary: !done, onClick: () => { skippedLessons.clear(); startTutorial(0); } },
     { label: 'Les regles del joc', sub: regles ? 'El reglament de les bitlles catalanes' : 'El reglament real, il·lustrat', onClick: () => showRegles(0) },
     { label: 'Partida ràpida', sub: '9 tirades a 9,5 m', primary: done, onClick: () => startPartida('partida') },
     { label: 'Dos jugadors', sub: 'Per torns, passant-vos el mòbil', onClick: () => duel.demanaNoms() },
@@ -349,6 +348,8 @@ function quizDone(encerts: number, total: number) {
 }
 
 // ---------- Tutorial ----------
+const skippedLessons = new Set<number>();
+
 function startTutorial(i: number) {
   S.mode = 'tutorial';
   S.lesson = i;
@@ -387,9 +388,11 @@ function setupLesson(L: Lesson) {
 function lessonSettled() {
   const L = LESSONS[S.lesson];
   const down = field.down();
-  const ok = L.check({ down, startDown: S.startDown, pubilla: S.pubilla, inputs: S.inputs, kinds: S.used.map((i) => S.hand[i]) });
-  const outOfClubs = S.used.length >= S.hand.length || down.filter(Boolean).length >= 5 || !!L.oneShot;
-  if (ok) {
+  const attempt = { down, startDown: S.startDown, pubilla: S.pubilla, inputs: S.inputs, kinds: S.used.map((i) => S.hand[i]) };
+  const finished = S.used.length >= S.hand.length || down.every(Boolean) || L.oneShot
+    || (L.pubilla !== null && down[L.pubilla]);
+  if (L.check(attempt)) {
+    skippedLessons.delete(S.lesson);
     tocLlibret();
     vibrate([20, 40, 20]);
     S.phase = 'result';
@@ -398,11 +401,12 @@ function lessonSettled() {
       { label: S.lesson + 1 < LESSONS.length ? 'Següent lliçó' : 'Acaba', primary: true, onClick: () => startTutorial(S.lesson + 1) },
       { label: 'Repeteix', onClick: () => { closeCard(); setupLesson(L); } },
     ], 'note'), 700);
-  } else if (outOfClubs) {
+  } else if (finished) {
     S.phase = 'result';
-    setTimeout(() => card(`<h2>Gairebé</h2><p>${L.fail}</p>`, [
+    const feedback = typeof L.fail === 'function' ? L.fail(attempt) : L.fail;
+    setTimeout(() => card(`<h2>Gairebé</h2><p>${feedback}</p>`, [
       { label: 'Torna-hi', primary: true, onClick: () => { closeCard(); setupLesson(L); } },
-      { label: 'Salta aquesta lliçó', flat: true, onClick: () => startTutorial(S.lesson + 1) },
+      { label: 'Salta aquesta lliçó', flat: true, onClick: () => { skippedLessons.add(S.lesson); startTutorial(S.lesson + 1); } },
     ], 'note'), 700);
   } else {
     toAim();
@@ -410,6 +414,14 @@ function lessonSettled() {
 }
 
 function tutorialDone() {
+  const first = LESSONS.findIndex((_, i) => skippedLessons.has(i));
+  if (first >= 0) {
+    return card(`<h2>Fi del tutorial</h2><p>Has saltat alguna lliçó. Pots reprendre el tutorial a partir de «${LESSONS[first].title}».</p>`, [
+      { label: 'Juga una partida', primary: true, onClick: () => startPartida('partida') },
+      { label: 'Reprèn el tutorial', onClick: () => startTutorial(first) },
+      { label: 'Menú', flat: true, onClick: menu },
+    ], 'note');
+  }
   const regles = store.get('regles-fet') === '1';
   card(`<div style="text-align:center;padding:6px 0"><span class="stamp green">Après</span></div><h2>Ja saps jugar</h2>
     <p>Ja domines el llançament, la punteria, l'efecte i els bitllots.${regles ? '' : ' Si vols saber com es puntua de debò i per què val més deixar-ne una, llegeix les regles.'}</p>`, [
@@ -841,7 +853,7 @@ function plant(distance: number, present: boolean[], wind: number) {
   hud.root.classList.toggle('duel', S.mode === 'duel');
   hud.wind.hidden = Math.abs(wind) < 0.05;
   hud.wind.textContent = wind > 0 ? `Vent → ${(wind * 10).toFixed(0)}` : `← ${(-wind * 10).toFixed(0)} Vent`;
-  if (feel === 'ofici' && !hud.wind.hidden) hud.wind.textContent += ' · Guia sense vent';
+  if (!hud.wind.hidden) hud.wind.textContent += ' · Guia sense vent';
   renderPins();
 }
 
@@ -868,7 +880,6 @@ function toAim() {
   hud.mult.hidden = m <= 1;
   hud.mult.textContent = `×${m}`;
   scene.showGuide(null);
-  gest.pred = null;
   renderRack();
   renderPins();
   maIdle();
@@ -913,23 +924,30 @@ function maIdle() {
   if (spec) scene.showHand({ nx: 0, ny: -0.5, aim: 0, spin: 0, power: 0, color: spec.color });
 }
 
-swipe.onMove = (g, path) => {
+function maAlDit(pt: Pt, g: ThrowInput) {
+  const { color } = BITLLOTS[S.hand[S.selected]];
+  const nx = (pt.x / stage.clientWidth) * 2 - 1;
+  const ny = 1 - (pt.y / stage.clientHeight) * 2;
+  scene.showHand({ nx, ny, aim: g.aim, spin: g.spin, power: g.power, color });
+}
+
+swipe.onStart = (pt) => {
   if (S.phase !== 'aim') return;
-  const spec = BITLLOTS[S.hand[S.selected]];
   hud.hint.hidden = true;
   hud.readout.hidden = true;
   S.ghost = null;
   hud.ghost.hidden = true;
-  const last = path[path.length - 1];
-  const w = stage.clientWidth, h = stage.clientHeight;
-  scene.showHand({ nx: (last.x / w) * 2 - 1, ny: -(last.y / h) * 2 + 1, aim: g.aim, spin: g.spin, power: g.power, color: spec.color });
-  if (!g.valid) { gest.pred = null; marcaTrajectoria(); scene.showGuide(null); fx.update(path, 'curt', 0, g.power, null); return; }
-  const pred = prediuTrajectoria(g, field.distance, spec);
-  const down = field.down();
-  const toca = bitllesEnCami(pred, PIN_LAYOUT).map((t, k) => t && !down[k]);
-  gest.pred = pred; gest.toca = toca;
-  marcaTrajectoria(toca);
-  scene.showGuide({ vol: pred.vol, terra: pred.terra, zona: pred.zona, toca });
+  maAlDit(pt, { aim: 0, spin: 0, power: 0 });
+};
+
+swipe.onMove = (g, path) => {
+  if (S.phase !== 'aim') return;
+  const spec = BITLLOTS[S.hand[S.selected]];
+  maAlDit(path[path.length - 1], g);
+  if (!g.valid) { marcaTrajectoria(); scene.showGuide(null); fx.update(path, 'curt', 0, g.power, null); return; }
+  const pred = field.guia(g, spec);
+  marcaTrajectoria(pred.toca);
+  scene.showGuide(pred);
   fx.update(path, pred.zona, g.spin, g.power, franjaBona(g, spec));
   // Vibració suau a cada esglaó de força i una mica més forta en entrar a la zona bona.
   const esglao = Math.floor(g.power * 10);
@@ -937,13 +955,14 @@ swipe.onMove = (g, path) => {
   if (pred.zona === 'be' && gest.zona !== 'be') vibrate(16);
   gest.zona = pred.zona;
 };
-swipe.onCancel = () => { gest.pred = null; marcaTrajectoria(); scene.showGuide(null); fx.clear(); gest.esglao = -1; gest.zona = ''; hud.readout.hidden = true; if (S.phase === 'aim') { maIdle(); hud.hint.hidden = false; } };
+swipe.onCancel = () => { marcaTrajectoria(); scene.showGuide(null); fx.clear(); gest.esglao = -1; gest.zona = ''; hud.readout.hidden = true; if (S.phase === 'aim') { maIdle(); hud.hint.hidden = false; } };
 swipe.onRelease = (input) => {
   if (S.phase !== 'aim') return;
   unlockAudio();
   const spec = BITLLOTS[S.hand[S.selected]];
   marcaTrajectoria();
   apunta((i) => ambLlancament(i, S.selected, input)); // abans de volar: recarregar no el repeteix
+  const guide = field.guia(input, spec);
   field.throwClub(input, spec);
   llancament(input.power);
   scene.addClub(spec.color);
@@ -960,7 +979,7 @@ swipe.onRelease = (input) => {
   swipe.enabled = false;
   botoPausa.disabled = true;
   // La guia queda atenuada durant el vol per comparar-la amb la traça real.
-  if (gest.pred) scene.showGuide({ vol: gest.pred.vol, terra: gest.pred.terra, zona: gest.pred.zona, toca: gest.toca }, true);
+  scene.showGuide(guide, true);
   scene.showHand(null);
   fx.release();
   gest.esglao = -1; gest.zona = '';

@@ -1,16 +1,18 @@
 // "Aprèn a jugar": tutorial de la MECÀNICA del joc (controls i sistemes propis de Bitlla!).
 // Les regles del reglament real s'expliquen a part, al llibret de `regles.ts`.
-import type { BitllotKind } from './rules';
-import type { ThrowInput } from './physics';
+import { BITLLOTS, type BitllotKind } from './rules';
+import { launchFromInput, zonaDeCaiguda, type ThrowInput } from './physics';
 
-export type LessonCheck = (s: {
+export type LessonState = {
   down: boolean[];
   startDown: boolean[];
   pubilla: number | null;
   inputs: ThrowInput[];
   /** Tipus de bitllot llançat a cada intent. */
   kinds: BitllotKind[];
-}) => boolean;
+};
+
+export type LessonCheck = (s: LessonState) => boolean;
 
 export type Lesson = {
   id: string;
@@ -33,11 +35,19 @@ export type Lesson = {
   explainOnly?: 'tria';
   check: LessonCheck;
   success: string;
-  fail: string;
+  fail: string | ((s: LessonState) => string);
 };
 
 const ALL = [true, true, true, true, true, true];
-const newlyDown = (s: Parameters<LessonCheck>[0]) => s.down.filter((d, i) => d && !s.startDown[i]).length;
+const newlyDown = (s: LessonState) => s.down.filter((d, i) => d && !s.startDown[i]).length;
+
+function powerHint(s: LessonState, distance: number) {
+  const last = s.inputs.at(-1)!;
+  const zona = zonaDeCaiguda(launchFromInput(last, distance, BITLLOTS[s.kinds.at(-1)!]));
+  if (zona === 'curt') return 'El tir ha quedat curt. Fes el gest més llarg fins que l’anella sigui verda.';
+  if (zona === 'llarg') return 'El tir ha anat massa llarg. Fes el gest més curt fins que l’anella sigui verda.';
+  return null;
+}
 
 export const LESSONS: Lesson[] = [
   {
@@ -52,7 +62,14 @@ export const LESSONS: Lesson[] = [
     ghost: 'straight',
     check: (s) => newlyDown(s) >= 1,
     success: 'Molt bé! Ja saps llançar.',
-    fail: 'Cap bitlla. Fes el gest més llarg o més curt fins que l\'anella es posi verda.',
+    fail(s) {
+      const last = s.inputs.at(-1)!;
+      const hint = powerHint(s, this.distance);
+      if (hint) return hint;
+      return Math.abs(last.aim) > 0.4
+        ? 'La força és bona. Inclina menys el gest i apunta al centre.'
+        : 'La força és bona. Mira que la guia passi per una bitlla.';
+    },
   },
   {
     id: 'apunta',
@@ -66,7 +83,15 @@ export const LESSONS: Lesson[] = [
     ghost: 'angle',
     check: (s) => s.down[2] && s.down[5],
     success: 'Punteria fina!',
-    fail: 'Encara en queda alguna. Inclina més el gest cap a la dreta.',
+    fail(s) {
+      const left = s.down[2] || s.down[5] ? 'Encara en queda una.' : 'Encara en queden dues.';
+      const last = s.inputs.at(-1)!;
+      const hint = powerHint(s, this.distance);
+      if (hint) return left + ' ' + hint;
+      if (last.aim > 0.65) return left + ' Prova d’inclinar menys el gest cap a la dreta.';
+      if (last.aim < 0.2) return left + ' Inclina una mica més el gest cap a la dreta.';
+      return left + ' Ajusta la guia perquè passi per la bitlla dreta.';
+    },
   },
   {
     id: 'efecte',
@@ -78,9 +103,11 @@ export const LESSONS: Lesson[] = [
     pubilla: null,
     bitllots: ['torcat', 'torcat', 'torcat'],
     ghost: 'curve',
-    check: (s) => s.down[3] && s.inputs.some((i) => Math.abs(i.spin) > 0.3),
+    check: (s) => s.down[3] && Math.abs(s.inputs.at(-1)?.spin ?? 0) > 0.3,
     success: 'Això és efecte!',
-    fail: 'Fes el gest en forma de C: comença recte, corba cap a la dreta i acaba cap a l\'esquerra.',
+    fail: (s) => s.down[3]
+      ? 'L’has tombada, però gairebé recte. Ara prova-ho amb efecte: fes el gest en forma de C.'
+      : 'Fes el gest en forma de C: comença recte, corba cap a la dreta i acaba cap a l\'esquerra.',
   },
   {
     id: 'bitllot',
