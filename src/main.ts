@@ -10,7 +10,7 @@ import { GestFx } from './game/gest-fx';
 import { GameScene } from './game/scene';
 import { creaDuel } from './duel-ui';
 import { SwipeInput } from './game/input';
-import { Tentineig } from './game/tentineig';
+import { formatAngle, Tentineig } from './game/tentineig';
 import {
   aplaudiments, aturaVibracio, batec, caiguda, cheer, commutaSo, commutaVibracio, knock, llancament,
   silenciat, tocLlibret, unlockAudio, vibracioActiva, vibrate,
@@ -993,21 +993,8 @@ function frame(now: number) {
   const w = stage.clientWidth, h = stage.clientHeight;
 
   if (field && (S.phase === 'flight' || S.phase === 'aim' || S.phase === 'result')) {
-    // Càmera lenta quan una bitlla tentineja a prop dels 45°.
-    const tilts = field.tilts();
-    let wobble = -1;
-    if (S.phase === 'flight' && S.slowBudget > 0) {
-      tilts.forEach((a, i) => {
-        const pin = field.pins[i];
-        if (!pin || a <= 33 || a >= 57 || pin.isSleeping()) return;
-        // Una bitlla apuntalada pot quedar dins la franja sense estar caient.
-        const w = pin.angvel();
-        if (Math.hypot(w.x, w.z) > 0.25) wobble = i;
-      });
-    }
-    const target = wobble >= 0 ? 0.55 : 1;
-    S.timeScale += (target - S.timeScale) * Math.min(1, dt * 10);
-    if (wobble >= 0) S.slowBudget -= dt;
+    const permetSuspens = !placa && !movimentReduit.matches && S.phase === 'flight';
+    if (!permetSuspens) S.timeScale = 1;
     // El recompte queda fix mentre apuntem o mostrem el resultat.
     if (S.phase === 'flight') S.acc += dt * S.timeScale;
     let n = 0;
@@ -1028,25 +1015,37 @@ function frame(now: number) {
       caiguda(S.inputs[S.inputs.length - 1].power);
     }
 
-    scene.sync(ps, clubs, S.pubilla, field.down(), S.t);
-    const suspens = !placa && S.phase === 'flight' && !field.settled() ? tensio.actualitza(field.tilts(), field.time) : null;
+    const down = field.down();
+    scene.sync(ps, clubs, S.pubilla, down, S.t);
+    const tilts = field.tilts();
+    const suspens = permetSuspens && !field.settled() ? tensio.actualitza(tilts, field.pins.map(pin => {
+      if (!pin || pin.isSleeping()) return 0;
+      const w = pin.angvel();
+      return Math.hypot(w.x, w.z);
+    }), field.time, { down, pubilla: S.pubilla, used: S.used.length, multiplier: S.partida.nextMultiplier }) : null;
+
+    // El mateix fotograma decideix el pla, el transportador i la velocitat del pas següent.
+    if (suspens?.llindar && S.slowBudget > 0) {
+      S.timeScale += (0.55 - S.timeScale) * Math.min(1, dt * 10);
+      S.slowBudget -= dt;
+    } else S.timeScale = 1;
     if (suspens?.batec) {
       batec(suspens.intensitat);
       vibrate(12);
     }
-    const detall = suspens && !movimentReduit.matches ? ps[suspens.index] : null;
+    const detall = suspens?.detall ? ps[suspens.index] : null;
     const camMode = S.phase === 'aim' ? 'aim' : !detall && club && club.z > 2.2 ? 'follow' : 'pins';
     // Plaça manté l'eix del tir i deixa que el moviment de les bitlles expliqui el cop.
     scene.updateCamera(placa && movimentReduit.matches ? 'aim' : camMode, club, dt, false, detall, placa);
 
     // Transportador.
-    if (wobble >= 0 && ps[wobble]) {
-      const p = ps[wobble]!;
+    if (suspens?.llindar && ps[suspens.index]) {
+      const p = ps[suspens.index]!;
       const sp = scene.project(p.x, 0.12, p.z, w, h);
       hud.prot.hidden = false;
       hud.prot.style.transform = `translate(${sp.x - 50}px, ${sp.y - 90}px)`;
-      const a = tilts[wobble];
-      hud.prot.innerHTML = `<svg viewBox="0 0 100 100"><path d="M50 90 L50 20" stroke="#fff" stroke-width="1.5" opacity=".5"/><path d="M50 90 L99.5 40.5" stroke="var(--gold)" stroke-width="2" stroke-dasharray="4 3"/><path d="M50 90 L${50 + 70 * Math.sin((a * Math.PI) / 180)} ${90 - 70 * Math.cos((a * Math.PI) / 180)}" stroke="${a > 45 ? 'var(--danger)' : '#fff'}" stroke-width="4" stroke-linecap="round"/></svg><b>${(90 - a).toFixed(0)}°</b>`;
+      const a = tilts[suspens.index];
+      hud.prot.innerHTML = `<svg viewBox="0 0 100 100"><path d="M50 90 L50 20" stroke="#fff" stroke-width="1.5" opacity=".5"/><path d="M50 90 L99.5 40.5" stroke="var(--gold)" stroke-width="2" stroke-dasharray="4 3"/><path d="M50 90 L${50 + 70 * Math.sin((a * Math.PI) / 180)} ${90 - 70 * Math.cos((a * Math.PI) / 180)}" stroke="${a > 45 ? 'var(--danger)' : '#fff'}" stroke-width="4" stroke-linecap="round"/></svg><b>${formatAngle(a)}</b>`;
     } else hud.prot.hidden = true;
 
     if (S.phase === 'flight' && field.settled()) {
