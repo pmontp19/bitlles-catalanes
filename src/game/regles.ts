@@ -47,7 +47,7 @@ export const PAGINES: Pagina[] = [
     title: 'Bitlla tombada',
     html: `${angleSvg(38)}
       <p>Una bitlla compta com a <b>tombada</b> quan queda inclinada <b>menys de 45°</b> respecte al terra. En cas de dubte, l'àrbitre mesura l'alçada del cap: ha de ser de menys de 37,5 cm.</p>
-      <p class="nota">Al joc, quan una bitlla tentineja a prop del límit, el temps s'alenteix i apareix un transportador.</p>`,
+      <p class="nota">En algunes tirades decisives, pot aparèixer un transportador per veure l’angle.</p>`,
   },
   {
     title: 'La partida',

@@ -38,6 +38,16 @@ export type Lesson = {
   fail: string | ((s: LessonState) => string);
 };
 
+export function ghostPos(kind: NonNullable<Lesson['ghost']>, t: number, w: number, h: number) {
+  const u = (t % 2.2) / 1.5;
+  const k = Math.min(1, u);
+  const o = u > 1 ? Math.max(0, 1 - (u - 1) * 2.5) : Math.min(1, u * 8);
+  const x0 = w / 2, y0 = h * 0.86, len = h * 0.42;
+  if (kind === 'straight') return { x: x0, y: y0 - len * k, o };
+  if (kind === 'angle') return { x: x0 + len * 0.08 * k, y: y0 - len * k, o };
+  return { x: x0 + Math.sin(k * Math.PI) * len * 0.08, y: y0 - len * k, o };
+}
+
 const ALL = [true, true, true, true, true, true];
 const newlyDown = (s: LessonState) => s.down.filter((d, i) => d && !s.startDown[i]).length;
 
@@ -165,3 +175,12 @@ export const LESSONS: Lesson[] = [
     fail: '',
   },
 ];
+
+export function readSkippedLessons(value: string | null) {
+  const skipped = new Set<number>();
+  for (const token of value?.split(',') ?? []) {
+    const i = Number(token);
+    if (token === String(i) && LESSONS[i] && !LESSONS[i].explainOnly) skipped.add(i);
+  }
+  return skipped;
+}

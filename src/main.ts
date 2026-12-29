@@ -15,7 +15,7 @@ import {
   aplaudiments, aturaVibracio, batec, caiguda, cheer, commutaSo, commutaVibracio, knock, llancament,
   silenciat, tocLlibret, unlockAudio, vibracioActiva, vibracioDisponible, vibrate,
 } from './game/feedback';
-import { LESSONS, type Lesson } from './game/tutorial';
+import { ghostPos, LESSONS, readSkippedLessons, type Lesson } from './game/tutorial';
 import { PAGINES, questionari, type Pregunta } from './game/regles';
 import { clubIcon } from './game/art';
 import { comptaPartida, descarta, esIOS, ICONA_COMPARTIR, iniciaInstallacio, installa, potInstallar, tocaProposar } from './installa';
@@ -219,7 +219,8 @@ function menu() {
   S.ghost = null;
   hud.goal.hidden = true;
   hud.rack.classList.remove('point');
-  const done = store.get('tutorial-fet') === '1';
+  const first = firstSkippedLesson();
+  const done = first < 0 && store.get('tutorial-fet') === '1';
   const regles = store.get('regles-fet') === '1';
   const bestLegacy = Number(store.get('millor') ?? 0);
   const bestQuick = Number(store.get('millor-rapida') ?? 0);
@@ -240,7 +241,12 @@ function menu() {
   );
   const actions = $('menu-actions');
   const items: Btn[] = [
-    { label: 'Aprèn a jugar', sub: done ? 'Controls i mecàniques' : 'Comença per aquí: 7 lliçons curtes', primary: !done, onClick: () => { skippedLessons.clear(); startTutorial(0); } },
+    {
+      label: first >= 0 ? 'Continua el tutorial' : 'Aprèn a jugar',
+      sub: first >= 0 ? `Des de «${LESSONS[first].title}»` : done ? 'Controls i mecàniques' : 'Comença per aquí: 7 lliçons curtes',
+      primary: !done,
+      onClick: () => startTutorial(Math.max(0, first)),
+    },
     { label: 'Les regles del joc', sub: regles ? 'El reglament de les bitlles catalanes' : 'El reglament real, il·lustrat', onClick: () => showRegles(0) },
     { label: 'Partida ràpida', sub: '9 tirades a 9,5 m', primary: done, onClick: () => startPartida('partida') },
     { label: 'Dos jugadors', sub: 'Per torns, passant-vos el mòbil', onClick: () => duel.demanaNoms() },
@@ -376,13 +382,24 @@ function quizDone(encerts: number, total: number) {
 }
 
 // ---------- Tutorial ----------
-const skippedLessons = new Set<number>();
+const skippedLessons = readSkippedLessons(store.get('tutorial-pendent'));
+const firstSkippedLesson = () => LESSONS.findIndex((_, i) => skippedLessons.has(i));
+
+function saveSkippedLessons() {
+  store.set('tutorial-pendent', [...skippedLessons].join(','));
+}
+
+function finishTutorial() {
+  skippedLessons.clear();
+  saveSkippedLessons();
+  store.set('tutorial-fet', '1');
+}
 
 function startTutorial(i: number) {
   S.mode = 'tutorial';
   S.lesson = i;
   const L = LESSONS[i];
-  if (!L) { store.set('tutorial-fet', '1'); return tutorialDone(); }
+  if (!L) return tutorialDone();
   const step = `<div class="step">Aprèn a jugar · lliçó ${i + 1} de ${LESSONS.length}</div>`;
   if (L.explainOnly) {
     return card(`${step}<h2>${L.title}</h2>${triaArt()}<p>${L.intro}</p>`, [
@@ -392,7 +409,7 @@ function startTutorial(i: number) {
   }
   card(`${step}<h2>${L.title}</h2><p>${L.intro}</p><p class="goal-line">Objectiu: ${L.goal}</p>`, [
     { label: 'Som-hi', primary: true, onClick: () => { closeCard(); setupLesson(L); } },
-    { label: 'Salta el tutorial', flat: true, onClick: () => { store.set('tutorial-fet', '1'); menu(); } },
+    { label: 'Salta el tutorial', flat: true, onClick: () => { finishTutorial(); menu(); } },
   ], 'note');
 }
 
@@ -420,7 +437,7 @@ function lessonSettled() {
   const finished = S.used.length >= S.hand.length || down.every(Boolean) || L.oneShot
     || (L.pubilla !== null && down[L.pubilla]);
   if (L.check(attempt)) {
-    skippedLessons.delete(S.lesson);
+    if (skippedLessons.delete(S.lesson)) saveSkippedLessons();
     tocLlibret();
     vibrate([20, 40, 20]);
     S.phase = 'result';
@@ -434,7 +451,11 @@ function lessonSettled() {
     const feedback = typeof L.fail === 'function' ? L.fail(attempt) : L.fail;
     setTimeout(() => card(`<h2>Gairebé</h2><p>${feedback}</p>`, [
       { label: 'Torna-hi', primary: true, onClick: () => { closeCard(); setupLesson(L); } },
-      { label: 'Salta aquesta lliçó', flat: true, onClick: () => { skippedLessons.add(S.lesson); startTutorial(S.lesson + 1); } },
+      { label: 'Salta aquesta lliçó', flat: true, onClick: () => {
+        skippedLessons.add(S.lesson);
+        saveSkippedLessons();
+        startTutorial(S.lesson + 1);
+      } },
     ], 'note'), 700);
   } else {
     toAim();
@@ -442,7 +463,7 @@ function lessonSettled() {
 }
 
 function tutorialDone() {
-  const first = LESSONS.findIndex((_, i) => skippedLessons.has(i));
+  const first = firstSkippedLesson();
   if (first >= 0) {
     return card(`<h2>Fi del tutorial</h2><p>Has saltat alguna lliçó. Pots reprendre el tutorial a partir de «${LESSONS[first].title}».</p>`, [
       { label: 'Juga una partida', primary: true, onClick: () => startPartida('partida') },
@@ -450,6 +471,7 @@ function tutorialDone() {
       { label: 'Menú', flat: true, onClick: menu },
     ], 'note');
   }
+  finishTutorial();
   const regles = store.get('regles-fet') === '1';
   card(`<div style="text-align:center;padding:6px 0"><span class="stamp green">Après</span></div><h2>Ja saps jugar</h2>
     <p>Ja domines el llançament, la punteria, l'efecte i els bitllots.${regles ? '' : ' Si vols saber com es puntua de debò i per què val més deixar-ne una, llegeix les regles.'}</p>`, [
@@ -1000,7 +1022,6 @@ swipe.onStart = (pt) => {
   hud.root.classList.add('aiming');
   hud.hint.hidden = true;
   hud.readout.hidden = true;
-  S.ghost = null;
   hud.ghost.hidden = true;
   maAlDit(pt, { aim: 0, spin: 0, power: 0 });
 };
@@ -1029,10 +1050,15 @@ swipe.onCancel = () => {
   gest.esglao = -1;
   gest.zona = '';
   hud.readout.hidden = true;
-  if (S.phase === 'aim') { maIdle(); hud.hint.hidden = false; }
+  if (S.phase === 'aim') {
+    maIdle();
+    hud.hint.hidden = false;
+    hud.ghost.hidden = !S.ghost;
+  }
 };
 swipe.onRelease = (input) => {
   if (S.phase !== 'aim') return;
+  S.ghost = null;
   unlockAudio();
   const spec = BITLLOTS[S.hand[S.selected]];
   marcaTrajectoria();
@@ -1069,16 +1095,6 @@ function triaArt() {
   return `<div class="picks">${ALL_BITLLOTS.map((k) => `<div class="bitllot-pick static">${clubIcon(k, 84)}<b>${BITLLOTS[k].name}</b><span>${BITLLOTS[k].hint}</span></div>`).join('')}</div>`;
 }
 // ---------- Bucle ----------
-function ghostPos(kind: NonNullable<Lesson['ghost']>, t: number, w: number, h: number) {
-  const u = (t % 2.2) / 1.5;
-  const k = Math.min(1, u);
-  const o = u > 1 ? Math.max(0, 1 - (u - 1) * 2.5) : Math.min(1, u * 8);
-  const x0 = w / 2, y0 = h * 0.86, len = h * 0.42;
-  if (kind === 'straight') return { x: x0, y: y0 - len * k, o };
-  if (kind === 'angle') return { x: x0 + len * 0.32 * k, y: y0 - len * k, o };
-  return { x: x0 + Math.sin(k * Math.PI) * len * 0.25, y: y0 - len * k, o };
-}
-
 let last = performance.now();
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -1087,7 +1103,9 @@ function frame(now: number) {
   const w = stage.clientWidth, h = stage.clientHeight;
 
   if (field && (S.phase === 'flight' || S.phase === 'aim' || S.phase === 'result')) {
-    const permetSuspens = !placa && !movimentReduit.matches && S.phase === 'flight';
+    const lesson = S.mode === 'tutorial' ? LESSONS[S.lesson]?.id : null;
+    const permetSuspens = !placa && !movimentReduit.matches && S.phase === 'flight'
+      && (lesson === null || lesson === 'deixan-una' || lesson === 'pubilla');
     if (!permetSuspens) S.timeScale = 1;
     // El recompte queda fix mentre apuntem o mostrem el resultat.
     if (S.phase === 'flight') S.acc += dt * S.timeScale;
@@ -1148,7 +1166,7 @@ function frame(now: number) {
   }
 
   // Mà fantasma (tutorial).
-  if (S.ghost && S.phase === 'aim') {
+  if (S.ghost && S.phase === 'aim' && !swipe.isActive) {
     const g = ghostPos(S.ghost, movimentReduit.matches ? 0.75 : S.t, w, h);
     hud.ghost.hidden = false;
     hud.ghost.style.transform = `translate(${g.x - 22}px, ${g.y - 22}px)`;

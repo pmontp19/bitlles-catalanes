@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { gestureToInput } from '../src/game/input';
 import { Field, initPhysics, type ThrowInput } from '../src/game/physics';
 import { BITLLOTS } from '../src/game/rules';
-import { LESSONS, type Lesson, type LessonState } from '../src/game/tutorial';
+import { ghostPos, LESSONS, readSkippedLessons, type Lesson, type LessonState } from '../src/game/tutorial';
 
 const straight = { aim: 0, power: 0.7, spin: 0 };
 const curve = { ...straight, spin: 0.7 };
@@ -20,6 +21,31 @@ function hint(l: Lesson, input: ThrowInput, hits?: number[]) {
 }
 
 describe('lliçons', () => {
+  it.each(['llanca', 'apunta', 'efecte'])('el gest de la mà fantasma supera %s al primer tir', async id => {
+    await initPhysics();
+    const l = lesson(id);
+    const path = Array.from({ length: 91 }, (_, i) => ghostPos(l.ghost!, i / 60, 390, 800));
+    const input = gestureToInput(path, 800);
+    expect(input.valid).toBe(true);
+    const field = new Field(l.distance);
+    try {
+      field.plant(l.present);
+      const state = attempt(l, [input]);
+      field.throwClub(input, BITLLOTS[state.kinds[0]]);
+      while (!field.settled()) field.step();
+      state.down = field.down();
+      expect(l.check(state)).toBe(true);
+    } finally {
+      field.free();
+    }
+  });
+
+  it('recupera les lliçons saltades i ignora índexs inexistents o només explicatius', () => {
+    expect(readSkippedLessons(null).size).toBe(0);
+    expect(readSkippedLessons('').size).toBe(0);
+    expect(readSkippedLessons('0,2,2,5,6,99,-1,x')).toEqual(new Set([0, 2, 5]));
+  });
+
   it('exigeix efecte al tir que tomba la bitlla', () => {
     const l = lesson('efecte');
     expect(l.check(attempt(l, [curve]))).toBe(false);

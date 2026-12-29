@@ -66,6 +66,7 @@ describe('SwipeInput', () => {
     const { swipe, pointer } = setupSwipe();
     pointer('pointerdown', 1);
     pointer('pointermove', 1, 400, 500);
+    expect(swipe.isActive).toBe(true);
     pointer('pointercancel', 1);
     expect(swipe.isActive).toBe(false);
     pointer('pointercancel', 1);

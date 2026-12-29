@@ -1,3 +1,4 @@
+import { BITLLOTS_PER_TIRADA } from './constants';
 import { scoreTirada } from './rules';
 
 // Angle amb l'horitzontal. Fins i tot a menys d'una dècima, distingim els dos costats.
@@ -17,7 +18,8 @@ function decisiva(index: number, { down, pubilla, used, multiplier }: Tirada) {
   const dreta = scoreTirada(mask, pubilla, used, multiplier);
   mask[index] = true;
   const tombada = scoreTirada(mask, pubilla, used, multiplier);
-  return dreta.knocked === 5 || tombada.knocked === 5;
+  // Amb quatre encara es pot tornar a llançar. La sisena sempre converteix bitlla en llenya.
+  return dreta.knocked === 5 || (used >= BITLLOTS_PER_TIRADA && tombada.knocked === 5);
 }
 
 // Temps de simulació, independent de la càmera lenta i dels FPS.
