@@ -45,12 +45,12 @@ async function play(browser, mode) {
   await page.close();
   assert.deepEqual(errors,[]);
   assert.equal(rows[0].pins,'011111');
-  assert.match(rows[0].text, /[+]20/);
+  assert.equal(rows[0].text, "Bitlla d'or! · +20\nPubilla dreta ×2 · Següent ×2");
   if (process.env.GOLD_ONLY !== '1') {
     assert.equal(rows[1].pins,'111111');
-    assert.match(rows[1].text, /[+]12/);
+    assert.equal(rows[1].text, 'Llenya · +12\nCap dreta · Bonus ×2');
     assert.equal(rows.length,5);
-    assert.match(rows[4].text, /[+]4/);
+    assert.equal(rows[4].text, '4 bitlles · +4');
     if (mode === 'ofici') assert.match(rows[2].text, /Tomba’n una/);
   }
   return rows.map(({input,pins,phase,sim})=>({input,pins,phase,sim}));

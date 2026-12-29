@@ -726,14 +726,8 @@ function showResult(r: TiradaResult) {
   const big = r.label === 'bitlla' || r.label === 'bitlla d\'or';
   const title = r.label === 'bitlla d\'or' ? 'Bitlla d\'or!' : r.label === 'bitlla' ? 'Bitlla!' : r.label === 'llenya' ? 'Llenya' : r.knocked === 0 ? 'Res' : `${r.knocked} ${r.knocked === 1 ? 'bitlla' : 'bitlles'}`;
   const hasNext = S.tirada + 1 < (S.mode === 'campanya' ? TIRADES_PER_RONDA : TOTAL_TIRADES);
-  const extra = feel !== 'base' ? breakdown(r, hasNext) : [
-    `+${r.total}`,
-    r.bitllaOr ? 'pubilla dreta ×2' : '',
-    r.multiplier > 1 ? `×${r.multiplier} bitllots estalviats` : '',
-    r.saved && hasNext ? `${r.saved} estalviat${r.saved > 1 ? 's' : ''} → ×${1 + 0.5 * r.saved} a la següent` : '',
-  ].filter(Boolean).join(' · ');
-  const headline = feel === 'base' ? title : `${title} · +${r.total}`;
-  hud.toast.innerHTML = `<b>${headline}</b>${extra ? `<small>${extra}</small>` : ''}`;
+  const extra = breakdown(r, hasNext);
+  hud.toast.innerHTML = `<b>${title} · +${r.total}</b>${extra ? `<small>${extra}</small>` : ''}`;
   hud.toast.className = `toast show ${big ? 'big' : ''}`;
   if (placa) {
     if (r.bitllaOr) aplaudiments();

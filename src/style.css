@@ -195,7 +195,7 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .bitllot-pick.static { cursor: default; }
 
 /* ---------- HUD de joc: net, sense materials (l'esqueumorfisme queda per a menús, lliçons, llibret i acta) ---------- */
-#hud { position: absolute; inset: 0; pointer-events: none; font-family: var(--ui); padding: calc(env(safe-area-inset-top, 0px) + 14px) max(14px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 14px) max(14px, env(safe-area-inset-left, 0px)); --glass: rgba(247, 245, 240, .9); --hud-ink: #1f2523; --hud-muted: #6c7370; }
+#hud { display: flex; flex-direction: column; position: absolute; inset: 0; pointer-events: none; font-family: var(--ui); padding: calc(env(safe-area-inset-top, 0px) + 14px) max(14px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 14px) max(14px, env(safe-area-inset-left, 0px)); --glass: rgba(247, 245, 240, .9); --hud-ink: #1f2523; --hud-muted: #6c7370; }
 .top { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: 10px; }
 .score { color: var(--hud-ink); background: var(--glass); padding: 6px 10px 5px; border-radius: 12px; min-width: 58px; text-align: center; }
 .score b { display: block; font-size: 40px; line-height: .9; font-weight: 900; font-variant-numeric: tabular-nums; }
@@ -226,7 +226,7 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .readout { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
 @keyframes breathe { 50% { opacity: .35; } }
 
-.rack { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); display: flex; justify-content: center; gap: 8px; pointer-events: auto; }
+.rack { display: flex; align-self: center; gap: 8px; pointer-events: auto; }
 .club { display: grid; justify-items: center; gap: 2px; min-width: 72px; padding: 8px 8px 6px; border-radius: 12px; border: 2px solid transparent; background: var(--glass); font: 700 11px var(--ui); color: var(--hud-ink); cursor: pointer; }
 .club.sel { border-color: var(--hud-ink); }
 .club.used { opacity: .3; }
@@ -234,11 +234,24 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .rack.point .club { animation: point 1.2s ease-in-out infinite; }
 @keyframes point { 50% { box-shadow: 0 0 0 4px rgba(242, 183, 5, .8); } }
 
-.toast { position: absolute; left: 0; right: 0; top: 30%; text-align: center; opacity: 0; transform: scale(.8); transition: opacity .2s, transform .25s cubic-bezier(.2, 1.6, .4, 1); color: var(--hud-ink); }
-.toast.show { opacity: 1; transform: scale(1); }
-.toast b { display: block; font-size: 44px; font-weight: 900; letter-spacing: -.02em; text-shadow: 0 2px 0 #f7f5f0; }
-.toast.big b { font-size: 64px; text-shadow: 0 3px 0 var(--gold); }
-.toast small { display: inline-block; margin-top: 6px; font-weight: 700; font-size: 13px; background: var(--glass); padding: 4px 10px; border-radius: 99px; }
+/* El resultat i el bastidor comparteixen el marge segur inferior del HUD. */
+.toast {
+  align-self: center; margin-top: auto; margin-bottom: clamp(8px, 2vh, 16px);
+  max-width: 100%; padding: 8px 14px; text-align: center; text-wrap: balance;
+  background: var(--slate); color: var(--chalk); border-radius: 10px;
+  opacity: 0; transform: translateY(5px); transition: opacity .16s, transform .2s ease-out;
+}
+.toast.show { opacity: 1; transform: none; }
+.toast b { display: block; font-size: clamp(18px, 5vw, 26px); font-weight: 900; letter-spacing: -.02em; }
+.toast.big b { color: var(--gold); }
+.toast small { display: block; margin-top: 3px; font-weight: 700; font-size: 13px; }
+
+/* En horitzontal, deixem el centre lliure per a les bitlles i la fusta tombada. */
+@media (max-height: 540px) and (orientation: landscape) {
+  .toast, .rack { align-self: flex-start; }
+  .toast { max-width: 32%; padding: 6px 10px; }
+  .toast b { font-size: 18px; }
+}
 
 .prot { position: absolute; left: 0; top: 0; width: 100px; height: 100px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .4)); }
 .prot svg { width: 100%; height: 100%; }
@@ -309,21 +322,7 @@ button.bitllot-pick:focus-visible { outline: 3px solid var(--gold); }
 .ambient .rebot { display:flex; align-items:center; gap:6px; font:600 14px var(--ui); cursor:pointer; }
 .ambient .rebot input { width:18px; height:18px; accent-color:#78502d; }
 
-/* Proves de sensació de joc. El resultat deixa lliure la plantada. */
-#hud:is([data-feel="ofici"], [data-feel="placa"]) .toast {
-  top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 99px);
-  margin: auto; width: fit-content; max-width: 94%; padding: 8px 14px;
-  background: var(--slate); color: var(--chalk); border-radius: 10px;
-  transform: translateY(5px); transition: opacity .16s, transform .2s ease-out;
-}
-#hud:not([data-feel="base"]) .toast.show { transform: none; }
-#hud:not([data-feel="base"]) .toast b { font-size: clamp(18px, 5vw, 26px); text-shadow: none; }
-#hud:not([data-feel="base"]) .toast.big b { color: var(--gold); }
-#hud:not([data-feel="base"]) .toast small { background: none; margin: 3px 0 0; padding: 0; }
 #hud[data-feel="ofici"] .hint {
   animation: none; opacity: 1; background: var(--glass); margin: auto;
   padding: 5px 10px; border-radius: 9px; width: fit-content; max-width: 94%;
-}
-@media (prefers-reduced-motion: reduce) {
-  #hud:is([data-feel="ofici"], [data-feel="placa"]) .toast { transition: none; }
 }
