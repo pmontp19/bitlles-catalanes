@@ -1,4 +1,4 @@
-import type { TiradaResult } from './rules';
+import { multiplierFromSaved, type TiradaResult } from './rules';
 
 export function feelMode(value: string | null) {
   return value === 'ofici' || value === 'placa' ? value : 'base';
@@ -18,7 +18,7 @@ export function breakdown(r: TiradaResult, hasNext: boolean) {
   return [
     r.bitllaOr ? 'Pubilla dreta ×2' : r.knocked === 6 ? 'Cap dreta' : '',
     r.multiplier > 1 ? 'Bonus ×' + r.multiplier : '',
-    r.saved && hasNext ? 'Següent ×' + (1 + r.saved / 2) : '',
+    r.saved && hasNext ? 'Següent ×' + multiplierFromSaved(r.saved) : '',
   ].filter(Boolean).join(' · ');
 }
 
