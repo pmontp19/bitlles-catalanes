@@ -144,13 +144,22 @@ function triaTemps() {
   plant(THROW_DISTANCE.infantil, Array(6).fill(true), 0);
   hud.root.hidden = true;
   scene.sync(field.pinStates(), [], null, field.down(), S.t);
+  const focusInicial = scene.puntEnfocament.clone();
   const mostra = () => {
     const cam = scene.camera;
     const vertical = cam.aspect < 1;
     const vista = overlay.querySelector('select')!.value;
     cam.fov = vertical ? 56 : 40;
     cam.updateProjectionMatrix();
-    if (vista === 'xurreria') {
+    scene.puntEnfocament.copy(focusInicial);
+    if (vista === 'entrada') {
+      scene.puntEnfocament.set(-.31, .2, 14.95);
+      // Deixa el material per sobre del selector, també en mòbils apaïsats.
+      const baix = !vertical && innerHeight <= 520;
+      const distancia = vertical ? Math.max(1.85, 1.02 / cam.aspect) : baix ? 1.52 : 1.22;
+      cam.position.set(-.31 + .8 * distancia, .2 + .66 * distancia, 14.95 - 1.15 * distancia);
+      cam.lookAt(-.31, vertical ? -.25 : baix ? -.23 : -.04, 14.95);
+    } else if (vista === 'xurreria') {
       cam.position.set(-1.6, 1.65, 2.2);
       cam.lookAt(-9.8, vertical ? .34 : 1.35, -2);
     } else if (vista === 'fons') {
@@ -178,11 +187,12 @@ function triaTemps() {
     canviaTemps?.(condicions);
     overlay.classList.remove('ambient');
     removeEventListener('resize', mostra);
+    scene.puntEnfocament.copy(focusInicial);
     scene.updateCamera('aim', undefined, 0, true);
     menu();
   };
   card(`<label class="vista-temps">Vilanova
-    <select id="vista">${opcions({pista:'Pista',fons:'Pèrgola',xurreria:'Xurreria',passeig:'Passeig'},'pista')}</select></label>
+    <select id="vista">${opcions({pista:'Pista',fons:'Pèrgola',xurreria:'Xurreria',passeig:'Passeig',entrada:'Entrada'},'pista')}</select></label>
     <div class="tria-temps"><label>Hora<select id="hora">${opcions(hores,condicions.hora)}</select></label>
     <label>Temps<select id="temps">${opcions(cels,condicions.temps)}</select></label></div>
     <label class="rebot"><input id="rebot" type="checkbox" ${condicions.rebot ? 'checked' : ''}> Llum reflectida pel sauló</label>`,
