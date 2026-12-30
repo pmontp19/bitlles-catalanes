@@ -542,6 +542,7 @@ export async function applyRealisme(gs: GameScene, quality: Quality = 'alta', es
     const { focus, root } = buildVilanova(scene, {
       fusta: { map: wD, normalMap: wN, roughnessMap: wA, aoMap: wA },
       fotos: { barra, plafo, pancarta, plaques, taulons },
+      clubGeo: gs.clubGeo,
       pinGeo: gs.pinGeo,
       pinMat: pinMats[2],
       ringMat: gs.ringMat,

@@ -7,13 +7,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { atzar } from './arbres';
 import { detall } from './materials-pbr';
 import { parcVilanova, type MapesPbr } from './parc-vilanova';
-import { PIN_LAYOUT } from './constants';
+import { PIN_LAYOUT, PIN_SPACING } from './constants';
 import { BARRES, CAMP, PISTA_NOSTRA, PISTES } from './terra-vilanova';
 
 export type Fotos = { barra: THREE.Texture; plafo: THREE.Texture; pancarta: THREE.Texture; plaques: THREE.Texture; taulons: THREE.Texture };
 type Ctx = {
   fusta: MapesPbr;
   fotos: Fotos;
+  clubGeo: THREE.BufferGeometry;
   pinGeo: THREE.BufferGeometry;
   pinMat: THREE.Material;
   ringMat: THREE.Material;
@@ -30,7 +31,7 @@ export const projectors = [
 
 const VERD = 0x0d5a3c, GALV = 0x9fa3a5;
 const { x0: X0, x1: X1, zf: ZF, zb: ZB } = CAMP;
-const PANELL = 3, ALT = 1.24, BAIX = .24;
+const PANELL = 3, PORTA = X0 + 5 * PANELL, ALT = 1.24, BAIX = .24;
 
 type Caixa = [w: number, h: number, d: number, x: number, y: number, z: number];
 
@@ -165,6 +166,14 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
       }
     }
   });
+  // Porta del costat de tir. El panell fa de fulla, amb tirant, frontisses i passador.
+  marc.push(caixa([Math.hypot(2.8, .88), .04, .025, 0, 0, 0])
+    .rotateZ(Math.atan2(.88, 2.8)).translate(PORTA + PANELL / 2, .72, ZB - .036));
+  const ferratges = [.32, 1.12].map(y => new THREE.CylinderGeometry(.026, .026, .15, 10).translate(PORTA + .04, y, ZB - .034));
+  root.add(ombreja(new THREE.Mesh(uneix([...ferratges,
+    caixa([.28, .026, .034, PORTA + PANELL - .07, .88, ZB - .05]),
+    caixa([.09, .16, .025, PORTA + PANELL - .1, .88, ZB - .03]),
+  ]), galv)));
   const bastidor = ombreja(new THREE.Mesh(uneix(marc), verd));
   root.add(bastidor);
   const matBarrots = new THREE.MeshStandardMaterial({
@@ -185,7 +194,7 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   // Sòcol de formigó a tres costats i travesses de fusta al fons.
   const formigo = pintat(0xa39480, .92, .5);
   const socol: THREE.BufferGeometry[] = [];
-  for (let x = X0; x < X1; x += PANELL) socol.push(caixa([PANELL - .012, .21, .17, x + PANELL / 2, .09, ZB], .01));
+  for (let x = X0; x < X1; x += PANELL) if (x !== PORTA) socol.push(caixa([PANELL - .012, .21, .17, x + PANELL / 2, .09, ZB], .01));
   for (let z = ZF; z < ZB; z += PANELL) for (const x of [X0, X1]) socol.push(caixa([.17, .21, PANELL - .012, x, .09, z + PANELL / 2], .01));
   root.add(ombreja(new THREE.Mesh(uneix(socol), formigo)));
   const travesses: THREE.BufferGeometry[] = [];
@@ -399,6 +408,62 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   seques.receiveShadow = true;
   seques.userData.senseOmbra = true;
   root.add(seques);
+
+  // Material de reserva al costat de la porta, darrere de les línies de tir.
+  const equip = new THREE.Group();
+  equip.name = 'material-de-plantada';
+  equip.position.set(PORTA - .55, .001, ZB - .54);
+  equip.rotation.y = -.13;
+  root.add(equip);
+  const taules: THREE.BufferGeometry[] = [];
+  const taulo = (c: Caixa) => caixa(c, .002);
+  // Caixa amb fons, testeres altes i agafadors.
+  taules.push(taulo([.51, .014, .41, 0, .007, 0]));
+  for (const s of [-1, 1]) {
+    taules.push(taulo([.015, .225, .44, s * .2625, .1125, 0]),
+      taulo([.034, .032, .18, s * .287, .187, 0]),
+      taulo([.51, .16, .015, 0, .08, s * .2125]));
+  }
+  // Forats passants. La plantilla solta conserva les dues fileres reglamentàries.
+  const perforada = (ample: number, fons: number, forats: number[][]) => {
+    const a = ample / 2, b = fons / 2;
+    const forma = new THREE.Shape();
+    forma.moveTo(-a, -b).lineTo(-a, b).lineTo(a, b).lineTo(a, -b).closePath();
+    for (const [x, z, radi] of forats) {
+      const forat = new THREE.Path();
+      forat.absarc(x, -z, radi, 0, Math.PI * 2, false);
+      forma.holes.push(forat);
+    }
+    return new THREE.ExtrudeGeometry(forma, { depth: .012, bevelEnabled: false, curveSegments: alta ? 16 : 8 })
+      .rotateX(-Math.PI / 2);
+  };
+  const bitlles = PIN_LAYOUT.map(([x, z]) => [x, z + .15, .05]);
+  const bitllots = [-.15, 0, .15].map(x => [x, -.145, .043]);
+  taules.push(perforada(.51, .41, [...bitlles, ...bitllots]).translate(0, .135, 0));
+  // Reglament FCBB, gràfic 3: forats de Ø 90 mm i suports de 100 mm.
+  const plantilla = perforada(.49, .31, PIN_LAYOUT.map(([x, z]) => [x, z + PIN_SPACING / 2, .045]));
+  plantilla.translate(0, .1, 0);
+  const potes = [-1, 1].map(s => taulo([.012, .1, .31, s * .239, .05, 0]));
+  for (const g of [plantilla, ...potes]) taules.push(g.rotateY(.42).translate(-.62, 0, -.12));
+  // Veta contínua a través dels forats, orientada al llarg de cada tauló.
+  taules.forEach((g, i) => {
+    const { position: p, uv, normal: n } = g.attributes;
+    for (let j = 0; j < p.count; j++) {
+      const lateral = Math.abs(n.getX(j)) > .7;
+      uv.setXY(j, (lateral ? p.getZ(j) : p.getX(j)) + i * .31,
+        (Math.abs(n.getY(j)) > .7 ? p.getZ(j) : p.getY(j)) + i * .17);
+    }
+  });
+  const pi = new THREE.MeshStandardMaterial({ ...ctx.fusta, color: new THREE.Color(1.6, 1.29, .94), roughness: .8 });
+  equip.add(ombreja(new THREE.Mesh(uneix(taules), pi)));
+  const desa = (geo: THREE.BufferGeometry, mat: THREE.Material, llocs: number[][], base: number) => {
+    const peces = new THREE.InstancedMesh(geo, mat, llocs.length);
+    llocs.forEach(([x, z], i) => peces.setMatrixAt(i, new THREE.Matrix4().makeRotationY(i * 2.4).setPosition(x, base, z)));
+    equip.add(ombreja(peces));
+  };
+  desa(ctx.pinGeo, ctx.pinMat, bitlles, .014);
+  desa(ctx.ringGeo, ctx.ringMat, bitlles, .014);
+  desa(ctx.clubGeo, ctx.pinMat, bitllots, .134);
 
   // ---- Jocs de bitlles a les pistes del costat (decorat) ----
   const groc = ctx.pinGeo, blau = groc.clone();

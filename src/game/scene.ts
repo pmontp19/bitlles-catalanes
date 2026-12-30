@@ -45,6 +45,7 @@ export class GameScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
+  readonly puntEnfocament = new THREE.Vector3(0, .25, -.08);
   /** Geometria visual (l'estètica la pot detallar; la física fa servir el perfil de `constants`). */
   pinGeo: THREE.BufferGeometry = lathe(PIN_PROFILE, 28);
   clubGeo: THREE.BufferGeometry = lathe(CLUB_PROFILE, 24);
@@ -464,7 +465,7 @@ export class GameScene {
     this.renderer.info.reset();
     this.actualitzaOmbres();
     if (this.post) {
-      const focus = this.camera.position.distanceTo(new THREE.Vector3(0, 0.25, -0.08));
+      const focus = this.camera.position.distanceTo(this.puntEnfocament);
       this.post.render(this.renderer, this.scene, this.camera, focus, this.mode, this.mobils());
     } else this.renderer.render(this.scene, this.camera);
     if (this.handOn) {
