@@ -409,21 +409,16 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
   seques.userData.senseOmbra = true;
   root.add(seques);
 
-  // Material de reserva al costat de la porta, darrere de les línies de tir.
+  // ---- Jocs de bitlles (groc i blau) i material de plantada repartit per la pista ----
+  const groc = ctx.pinGeo, blau = groc.clone();
+  const { position, color } = blau.attributes;
+  for (let i = 0; i < position.count; i++) if (position.getY(i) > .427) color.setXYZ(i, .15, .55, 2.4);
+
   const equip = new THREE.Group();
   equip.name = 'material-de-plantada';
-  equip.position.set(PORTA - .55, .001, ZB - .54);
-  equip.rotation.y = -.13;
+  equip.position.y = .001;
   root.add(equip);
-  const taules: THREE.BufferGeometry[] = [];
   const taulo = (c: Caixa) => caixa(c, .002);
-  // Caixa amb fons, testeres altes i agafadors.
-  taules.push(taulo([.51, .014, .41, 0, .007, 0]));
-  for (const s of [-1, 1]) {
-    taules.push(taulo([.015, .225, .44, s * .2625, .1125, 0]),
-      taulo([.034, .032, .18, s * .287, .187, 0]),
-      taulo([.51, .16, .015, 0, .08, s * .2125]));
-  }
   // Forats passants. La plantilla solta conserva les dues fileres reglamentàries.
   const perforada = (ample: number, fons: number, forats: number[][]) => {
     const a = ample / 2, b = fons / 2;
@@ -437,38 +432,93 @@ export function buildVilanova(scene: THREE.Scene, ctx: Ctx) {
     return new THREE.ExtrudeGeometry(forma, { depth: .012, bevelEnabled: false, curveSegments: alta ? 16 : 8 })
       .rotateX(-Math.PI / 2);
   };
+  // Veta contínua a través dels forats, orientada al llarg de cada tauló.
+  const veta = (peces: THREE.BufferGeometry[]) => {
+    peces.forEach((g, i) => {
+      const { position: p, uv, normal: n } = g.attributes;
+      for (let j = 0; j < p.count; j++) {
+        const lateral = Math.abs(n.getX(j)) > .7;
+        uv.setXY(j, (lateral ? p.getZ(j) : p.getX(j)) + i * .31,
+          (Math.abs(n.getY(j)) > .7 ? p.getZ(j) : p.getY(j)) + i * .17);
+      }
+    });
+    return uneix(peces);
+  };
   const bitlles = PIN_LAYOUT.map(([x, z]) => [x, z + .15, .05]);
   const bitllots = [-.15, 0, .15].map(x => [x, -.145, .043]);
-  taules.push(perforada(.51, .41, [...bitlles, ...bitllots]).translate(0, .135, 0));
+  // Caixa amb fons, testeres altes i agafadors.
+  const pecesCaixa: THREE.BufferGeometry[] = [
+    taulo([.51, .014, .41, 0, .007, 0]),
+    perforada(.51, .41, [...bitlles, ...bitllots]).translate(0, .135, 0),
+  ];
+  for (const s of [-1, 1]) {
+    pecesCaixa.push(taulo([.015, .225, .44, s * .2625, .1125, 0]),
+      taulo([.034, .032, .18, s * .287, .187, 0]),
+      taulo([.51, .16, .015, 0, .08, s * .2125]));
+  }
   // Reglament FCBB, gràfic 3: forats de Ø 90 mm i suports de 100 mm.
-  const plantilla = perforada(.49, .31, PIN_LAYOUT.map(([x, z]) => [x, z + PIN_SPACING / 2, .045]));
-  plantilla.translate(0, .1, 0);
-  const potes = [-1, 1].map(s => taulo([.012, .1, .31, s * .239, .05, 0]));
-  for (const g of [plantilla, ...potes]) taules.push(g.rotateY(.42).translate(-.62, 0, -.12));
-  // Veta contínua a través dels forats, orientada al llarg de cada tauló.
-  taules.forEach((g, i) => {
-    const { position: p, uv, normal: n } = g.attributes;
-    for (let j = 0; j < p.count; j++) {
-      const lateral = Math.abs(n.getX(j)) > .7;
-      uv.setXY(j, (lateral ? p.getZ(j) : p.getX(j)) + i * .31,
-        (Math.abs(n.getY(j)) > .7 ? p.getZ(j) : p.getY(j)) + i * .17);
-    }
-  });
+  const geoCaixa = veta(pecesCaixa);
+  const geoPlantilla = veta([
+    perforada(.49, .31, PIN_LAYOUT.map(([x, z]) => [x, z + PIN_SPACING / 2, .045])).translate(0, .1, 0),
+    ...[-1, 1].map(s => taulo([.012, .1, .31, s * .239, .05, 0])),
+  ]);
   const pi = new THREE.MeshStandardMaterial({ ...ctx.fusta, color: new THREE.Color(1.6, 1.29, .94), roughness: .8 });
-  equip.add(ombreja(new THREE.Mesh(uneix(taules), pi)));
-  const desa = (geo: THREE.BufferGeometry, mat: THREE.Material, llocs: number[][], base: number) => {
-    const peces = new THREE.InstancedMesh(geo, mat, llocs.length);
-    llocs.forEach(([x, z], i) => peces.setMatrixAt(i, new THREE.Matrix4().makeRotationY(i * 2.4).setPosition(x, base, z)));
+
+  // Caixes repartides fora de la pista central: a banda i banda de la porta, vora els fanals i al fons lateral.
+  const caixesJoc: [x: number, z: number, gir: number, bitlles: 'groc' | 'blau' | null, clubs: number][] = [
+    [PORTA - .55, ZB - .54, -.13, 'groc', 3],
+    [4.85, ZB - .58, .22, 'blau', 3],
+    [5.55, 3.45, -.64, null, 0],
+    [-6.35, -1.65, .52, 'blau', 3],
+    [-5.65, 9.55, -.28, null, 2],
+  ];
+  // Plantilles repartides: una a l'entrada i la resta darrere les plantades veïnes o en pistes lliures.
+  const plantilles: [x: number, z: number, gir: number][] = [
+    [PORTA - 1.199, ZB - .739, .29],
+    [-1.72, -2.65, .36],
+    [2.45, -3.35, -.52],
+    [-10.2, -1.25, .62],
+    [8.15, 6.2, -.22],
+  ];
+  const tons = [1, .95, 1.04, .92, 1.02];
+  const instanciaFusta = (geo: THREE.BufferGeometry, llocs: readonly (readonly [number, number, number, ...unknown[]])[]) => {
+    const inst = new THREE.InstancedMesh(geo, pi, llocs.length);
+    llocs.forEach(([x, z, gir], i) => {
+      inst.setMatrixAt(i, new THREE.Matrix4().makeRotationY(gir).setPosition(x, 0, z));
+      const t = tons[i % tons.length];
+      inst.setColorAt(i, to.setRGB(t, t * (i ? .99 : 1), t * (i ? .97 : 1)));
+    });
+    equip.add(ombreja(inst));
+  };
+  instanciaFusta(geoCaixa, caixesJoc);
+  instanciaFusta(geoPlantilla, plantilles);
+
+  const mGroc: THREE.Matrix4[] = [], mBlau: THREE.Matrix4[] = [], mAnelles: THREE.Matrix4[] = [], mClubs: THREE.Matrix4[] = [];
+  caixesJoc.forEach(([x, z, gir, col, nClubs], c) => {
+    const mCaixa = new THREE.Matrix4().makeRotationY(gir).setPosition(x, 0, z);
+    if (col) {
+      bitlles.forEach(([bx, bz], i) => {
+        const m = new THREE.Matrix4().makeRotationY(i * 2.4 + c * 1.1).setPosition(bx, .014, bz).premultiply(mCaixa);
+        (col === 'groc' ? mGroc : mBlau).push(m);
+        mAnelles.push(m);
+      });
+    }
+    bitllots.slice(0, nClubs).forEach(([bx, bz], i) => {
+      mClubs.push(new THREE.Matrix4().makeRotationY(i * 2.4 + c * 1.7).setPosition(bx, .134, bz).premultiply(mCaixa));
+    });
+  });
+  const desa = (geo: THREE.BufferGeometry, mat: THREE.Material, matrius: THREE.Matrix4[]) => {
+    if (!matrius.length) return;
+    const peces = new THREE.InstancedMesh(geo, mat, matrius.length);
+    matrius.forEach((m, i) => peces.setMatrixAt(i, m));
     equip.add(ombreja(peces));
   };
-  desa(ctx.pinGeo, ctx.pinMat, bitlles, .014);
-  desa(ctx.ringGeo, ctx.ringMat, bitlles, .014);
-  desa(ctx.clubGeo, ctx.pinMat, bitllots, .134);
+  desa(groc, ctx.pinMat, mGroc);
+  desa(blau, ctx.pinMat, mBlau);
+  desa(ctx.ringGeo, ctx.ringMat, mAnelles);
+  desa(ctx.clubGeo, ctx.pinMat, mClubs);
 
   // ---- Jocs de bitlles a les pistes del costat (decorat) ----
-  const groc = ctx.pinGeo, blau = groc.clone();
-  const { position, color } = blau.attributes;
-  for (let i = 0; i < position.count; i++) if (position.getY(i) > .427) color.setXYZ(i, .15, .55, 2.4);
   const joc = (cx: number, tombades: boolean, geo: THREE.BufferGeometry, llavor: number) => {
     const rnd = atzar(llavor);
     PIN_LAYOUT.forEach(([x, z], i) => {
