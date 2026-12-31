@@ -146,3 +146,13 @@ export function planFromSeed(seed: number, windMax = 0.6): DailyPlan {
   }
   return { pubilles, wind };
 }
+
+/** Tres tirades per aprendre cada vent. La darrera ronda inverteix el sentit. */
+export function quickPlan(seed: number): DailyPlan {
+  const plan = planFromSeed(seed, 1);
+  const direction = Math.sign(plan.wind[0]) || 1;
+  // Passos d’una dècima a l’indicador de vent, sense variacions ocultes.
+  const strength = (sample: number) => (8 + Math.floor(Math.abs(sample) * 24)) / 100;
+  const rounds = [0, direction * strength(plan.wind[1]), -direction * strength(plan.wind[2])];
+  return { pubilles: plan.pubilles, wind: plan.wind.map((_, i) => rounds[rondaOf(i)]) };
+}

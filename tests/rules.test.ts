@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  baseScore, isKnocked, multiplierFromSaved, newPartida, partidaScore, planFromSeed, pushResult, scoreTirada, shareText, tiradaOver,
+  baseScore, isKnocked, multiplierFromSaved, newPartida, partidaScore, planFromSeed, pushResult, quickPlan, scoreTirada, shareText, tiradaOver,
 } from '../src/game/rules';
 
 const rot = (deg: number) => { const a = (deg * Math.PI) / 180 / 2; return { x: 0, y: 0, z: Math.sin(a), w: Math.cos(a) }; };
@@ -63,4 +63,23 @@ describe('reglament', () => {
     p = pushResult(p, scoreTirada([false, false, false, false, false, false], 5, 3));
     expect(shareText(p, 'Bitlla!')).toBe('Bitlla! · 26 punts\n🌟🪵⬛');
   });
+});
+
+it('la ràpida conserva les pubilles i dona tres tirades per adaptar-se a cada vent', () => {
+  const strengths = new Set<number>();
+  for (let seed = 0; seed < 100; seed++) {
+    const { pubilles, wind } = quickPlan(seed);
+    expect(pubilles).toEqual(planFromSeed(seed, 0).pubilles);
+    const a = wind[3], b = wind[6];
+    expect(wind).toEqual([0, 0, 0, a, a, a, b, b, b]);
+    expect(a * b).toBeLessThan(0);
+    for (const w of [a, b]) {
+      const units = Math.abs(w) * 100;
+      expect(units).toBeCloseTo(Math.round(units));
+      expect(Math.abs(w)).toBeGreaterThanOrEqual(0.08);
+      expect(Math.abs(w)).toBeLessThanOrEqual(0.31);
+      strengths.add(w);
+    }
+  }
+  expect(strengths.size).toBeGreaterThan(30);
 });
