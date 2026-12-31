@@ -40,6 +40,38 @@ describe('lliçons', () => {
     }
   });
 
+  it('cal canviar de bitllot i encertar amb el que has triat', () => {
+    const l = lesson('bitllot');
+    const hit = attempt(l, [straight], [1, 4]);
+    expect(l.check(hit)).toBe(false);
+    for (const kind of ['boix', 'cinta'] as const) {
+      expect(l.check({ ...attempt(l, [straight]), kinds: [kind] })).toBe(false);
+      expect(l.check({ ...hit, kinds: [kind] })).toBe(true);
+    }
+  });
+
+  it.each([
+    ['deixan-una', 0, true],
+    ['deixan-una', 30, false],
+    ['pubilla', 0, false],
+    ['pubilla', 30, true],
+  ] as const)('%s amb desplaçament de %i px', async (id, dx, success) => {
+    await initPhysics();
+    const l = lesson(id);
+    const input = gestureToInput([{ x: 195, y: 688 }, { x: 195 + dx, y: 352 }], 800);
+    const field = new Field(l.distance);
+    try {
+      field.plant(l.present);
+      const state = attempt(l, [input]);
+      field.throwClub(input, BITLLOTS[state.kinds[0]]);
+      while (!field.settled()) field.step();
+      state.down = field.down();
+      expect(l.check(state)).toBe(success);
+    } finally {
+      field.free();
+    }
+  });
+
   it('recupera les lliçons saltades i ignora índexs inexistents o només explicatius', () => {
     expect(readSkippedLessons(null).size).toBe(0);
     expect(readSkippedLessons('').size).toBe(0);

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Field, initPhysics, launchFromInput, simulateThrows } from '../src/game/physics';
+import { gestureToInput } from '../src/game/input';
 import { BITLLOTS, scoreTirada, tiradaOver } from '../src/game/rules';
 import { THROW_DISTANCE } from '../src/game/constants';
 
@@ -137,4 +138,17 @@ describe('previsió de la trajectòria', () => {
     expect(cami[1]).toBe(true);
     expect(cami[4]).toBe(true);
   });
+});
+
+it('amb el mateix sentit del vent, canviar la força canvia quin gest fa bitlla', () => {
+  function knocked(dx: number, breeze: number) {
+    const input = gestureToInput([{ x: 195, y: 688 }, { x: 195 + dx, y: 352 }], 800);
+    const [down] = simulateThrows(D, [{ input, spec: BITLLOTS.alzina }], { wind: breeze });
+    return down.filter(Boolean).length;
+  }
+  expect(knocked(12, 0)).toBe(5);
+  expect(knocked(14, -0.2)).toBe(5);
+  expect(knocked(16, -0.2)).not.toBe(5);
+  expect(knocked(14, -0.08)).not.toBe(5);
+  expect(knocked(16, -0.08)).toBe(5);
 });

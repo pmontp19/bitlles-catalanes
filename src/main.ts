@@ -1,7 +1,7 @@
 import { breakdown, celebracio, destacatPartida, estatEnviamentDiaria, feelMode, formatMult, nextTarget, WoodAttacks } from './game/feel';
 import { ambient, cels, hores, type Ambient } from './game/temps';
 import {
-  APOSTA, balanc, compra, diaDe, ENCARRECS_PISTA, INTERES, JORNAL, novaTemporada, potPistaGran, PREU_PISTA, previsio,
+  APOSTA, balancPartida, progresEncarrec, type TriaEncarrec, compra, diaDe, ENCARRECS_PISTA, INTERES, JORNAL, novaTemporada, potPistaGran, PREU_PISTA, previsio,
   recupera, TEMOR_ALT, TEMPORADA, temporadaDe, veins, veredicte, type Campanya,
 } from './game/campanya';
 import './style.css';
@@ -25,7 +25,7 @@ import {
   type DiariaGuardada, type Intent,
 } from './game/intent';
 import {
-  ALL_BITLLOTS, BITLLOTS, newPartida, partidaScore, planFromSeed, pushResult, rondaOf, scoreTirada, shareText, tiradaOver,
+  ALL_BITLLOTS, BITLLOTS, newPartida, partidaScore, planFromSeed, pushResult, quickPlan, rondaOf, scoreTirada, shareText, tiradaOver,
   TOTAL_TIRADES, type BitllotKind, type DailyPlan, type Partida, type TiradaResult,
 } from './game/rules';
 import { PIN_LAYOUT, THROW_DISTANCE, TIRADES_PER_RONDA } from './game/constants';
@@ -258,7 +258,7 @@ function menu() {
       onClick: () => startTutorial(Math.max(0, first)),
     },
     { label: 'Les regles del joc', sub: regles ? 'El reglament de les bitlles catalanes' : 'El reglament real, il·lustrat', onClick: () => showRegles(0) },
-    { label: 'Partida ràpida', sub: '9 tirades a 9,5 m', primary: done, onClick: () => startPartida('partida') },
+    { label: 'Partida ràpida', sub: '9 tirades a 9,5 m · Vent a partir de la 2a ronda', primary: done, onClick: () => startPartida('partida') },
     { label: 'Dos jugadors', sub: 'Per torns, passant-vos el mòbil', onClick: () => duel.demanaNoms() },
     { label: 'Plantada del dia', sub: avui ? `Avui: ${etiquetaPunts(partidaScore(avui.partida))} · nova d’aquí a ${fins(minutsFinsDema())}` : 'Un intent al dia, igual per a tothom', onClick: () => void startDaily() },
   ];
@@ -494,7 +494,7 @@ function tutorialDone() {
 // ---------- Partida i plantada del dia ----------
 const clauCampanya = 'campanya-vilanova';
 let camp = recupera(store.get(clauCampanya));
-let acceptat = false;
+let encarrec: TriaEncarrec = 'refusat';
 /** Aquesta jornada es juga al camp federat (11,5 m). */
 let campGran = false;
 let usos: BitllotKind[] = [];
@@ -567,10 +567,10 @@ function balancTemporada() {
 function jornada() {
   if (camp.tancament) return balancTemporada();
   if (!potPistaGran(camp)) campGran = false;
-  const { i, estacio, federat, distancia, objectiu, premi, menjar, llenya, interes, pla } = previsio(camp, campGran);
+  const { i, estacio, federat, distancia, objectiu, premi, especial, menjar, llenya, interes, pla } = previsio(camp, campGran);
   const v = camp.veins[i];
-  const juga = (si: boolean) => {
-    acceptat = si;
+  const juga = (tria: TriaEncarrec) => {
+    encarrec = tria;
     usos = [];
     startPartida('campanya', pla);
   };
@@ -580,20 +580,21 @@ function jornada() {
     : `<p class="small">Amb la caixa en negatiu: ${INTERES} ptes d’interès per jornada, sense compres ni camp federat.</p>`;
   card(`<div class="step">Vilanova · ${estacio} · T${temporadaDe(camp.jornada)} · Jornada ${dia}/${TEMPORADA}</div>
     <h2>${veins[i]} et demana un favor</h2>
-    <p>«${v.temor >= TEMOR_ALT ? 'Em fa por que no n’hi hagi prou. Et demano 8 punts més. ' : ''}Ens falten ${objectiu} punts per guanyar el repte del barri. Me’ls fas en tres tirades des de ${metres(distancia)}?»</p>
-    <p class="small">Confiança ${v.confianca} (amb 60, més premi) · Temor ${v.temor} (amb ${TEMOR_ALT}, 8 punts més)</p>
+    <p>«Quin repte tries? Tens tres tirades des de ${metres(distancia)}.»</p>
+    <p class="small">Confiança ${v.confianca} (amb 60, més premi) · Temor ${v.temor} (amb ${TEMOR_ALT}, 8 punts més als reptes de punts)</p>
     <p>Caixa ${camp.caixa} ptes · Menjar ${menjar} · Llenya ${camp.reserva ? 'en reserva' : llenya}${interes ? ' · Interès ' + interes : ''}</p>
     ${deute}
-    <p class="small">${pla.wind.slice(0, TIRADES_PER_RONDA).every(w => Math.abs(w) < 0.05) ? 'Calma' : 'Vent variable'} · Cobres ${JORNAL} + 1 per cada 4 punts + 1 de material si tots els bitllots que fas servir comencen al 30% o més. El desgast només afecta aquesta prima, mai el vol.${dia === TEMPORADA ? ' Última jornada: després, balanç.' : ''}</p>`, [
+    <p class="small">${pla.wind.slice(0, TIRADES_PER_RONDA).every(w => Math.abs(w) < 0.05) ? 'Calma' : 'Vent variable'} · Cobres ${JORNAL} + 1 per cada 4 punts + 1 de material si tots els bitllots que fas servir comencen al 30% o més. El desgast només afecta aquesta prima, mai el vol.${dia === TEMPORADA ? ' Última jornada: després, balanç.' : ''}</p>
+    <p class="small">Tots dos reptes · Fet: confiança +12, temor −8. Fallat: confiança −10, temor +20${camp.jornada >= 3 ? ' i ho sap un altre veí' : ''}</p>`, [
     {
-      label: `Accepta · +${premi} ptes o −${APOSTA}`,
-      sub: `Fet: confiança +12, temor −8. Fallat: confiança −10, temor +20${camp.jornada >= 3 ? ' i ho sap un altre veí' : ''}`,
-      primary: true, onClick: () => juga(true),
+      label: `Accepta · ${objectiu} punts · +${premi} ptes o −${APOSTA}`,
+      primary: true, onClick: () => juga('punts'),
     },
-    { label: 'Refusa i juga', sub: 'Sense aposta · confiança −4, temor −5', onClick: () => juga(false) },
+    { label: `Especial · +${especial.premi} ptes o −${APOSTA}`, sub: especial.text, onClick: () => juga('especial') },
+    { label: 'Refusa i juga', sub: 'Sense aposta · confiança −4, temor −5', onClick: () => juga('refusat') },
     ...(potPistaGran(camp) ? [{
       label: federat ? 'Torna a la plaça' : 'Ves al camp federat',
-      sub: federat ? metres(THROW_DISTANCE.infantil) + ': 3 punts més, premi 6 ptes menor' : distanciaFederada + ': 3 punts menys, premi 6 ptes més alt',
+      sub: federat ? metres(THROW_DISTANCE.infantil) + ': +3 als objectius de punts, −6 ptes de premi' : distanciaFederada + ': −3 als objectius de punts, +6 ptes de premi',
       onClick: () => { campGran = !campGran; jornada(); },
     }] : []),
     { label: 'Taller i llenya', sub: camp.pista ? undefined : 'Estalvia per al camp federat · ' + PREU_PISTA + ' ptes', onClick: taller },
@@ -604,7 +605,7 @@ function jornada() {
 
 function startPartida(mode: 'partida' | 'campanya' | 'daily', plan?: DailyPlan) {
   S.mode = mode;
-  S.plan = plan ?? planFromSeed((Math.random() * 2 ** 31) | 0, 0);
+  S.plan = plan ?? quickPlan((Math.random() * 2 ** 31) | 0);
   S.partida = newPartida();
   S.log = [];
   S.tirada = 0;
@@ -752,6 +753,11 @@ async function showRanking() {
   }
 }
 
+function quickWindLabel(wind: number) {
+  const strength = (Math.abs(wind) * 10).toFixed(1).replace('.', ',');
+  return `Vent ${wind > 0 ? '→' : '←'} ${strength}`;
+}
+
 /** Tria 3 de 4: a l'inici de cada ronda, el jugador deixa un bitllot a la banqueta. */
 function chooseBench(fet?: (banqueta: BitllotKind) => void) {
   const ronda = rondaOf(S.tirada) + 1;
@@ -759,7 +765,11 @@ function chooseBench(fet?: (banqueta: BitllotKind) => void) {
     const b = BITLLOTS[k];
     return `<button class="bitllot-pick" data-k="${k}">${clubIcon(k, 96)}<b>${b.name}</b><span>${b.hint}${S.mode === 'campanya' ? ' · ' + camp.estat[k] + '%' : ''}</span></button>`;
   }).join('');
-  card(`<div class="step">${S.mode === 'campanya' ? 'Vilanova · Jornada ' + camp.jornada : 'Ronda ' + ronda + ' de 3'}</div><h2>Quin deixes a la banqueta?</h2><p class="small">Portes 4 bitllots i en llances 3.${S.mode === 'campanya' ? ' Per sota del 30% perds la prima si el llances.' : ''}</p><div class="picks">${items}</div>`, [], 'note');
+  const wind = S.plan.wind[S.tirada];
+  const forecast = S.mode !== 'partida' ? '' : !wind
+    ? ' Primera ronda en calma. Després bufarà vent lateral.'
+    : ` ${quickWindLabel(wind)} tota la ronda. Com més bufa, més es desvia el bitllot. La guia no inclou el vent.`;
+  card(`<div class="step">${S.mode === 'campanya' ? 'Vilanova · Jornada ' + camp.jornada : 'Ronda ' + ronda + ' de 3'}</div><h2>Quin deixes a la banqueta?</h2><p class="small">Portes 4 bitllots i en llances 3.${forecast}${S.mode === 'campanya' ? ' Per sota del 30% perds la prima si el llances.' : ''}</p><div class="picks">${items}</div>`, [], 'note');
   overlay.querySelectorAll<HTMLButtonElement>('.bitllot-pick').forEach((b) => b.addEventListener('click', () => {
     unlockAudio();
     const bench = b.dataset.k as BitllotKind;
@@ -803,8 +813,8 @@ function tiradaSettled() {
     if (S.mode === 'campanya' && S.tirada >= TIRADES_PER_RONDA) {
       S.phase = 'end';
       hud.root.hidden = true;
-      if (!resposta && acceptat && partidaScore(S.partida) >= previsio(camp, campGran).objectiu) aplaudiments();
-      desa(balanc(camp, acceptat, partidaScore(S.partida), usos, campGran));
+      if (!resposta && progresEncarrec(previsio(camp, campGran), encarrec, S.partida).fet) aplaudiments();
+      desa(balancPartida(camp, encarrec, S.partida, usos, campGran));
       return cronica();
     }
     if (S.tirada >= TOTAL_TIRADES) return endPartida();
@@ -935,7 +945,8 @@ function plant(distance: number, present: boolean[], wind: number) {
   hud.root.hidden = false;
   hud.root.classList.toggle('duel', S.mode === 'duel');
   hud.wind.hidden = Math.abs(wind) < 0.05;
-  hud.wind.textContent = wind > 0 ? `Vent → ${(wind * 10).toFixed(0)}` : `← ${(-wind * 10).toFixed(0)} Vent`;
+  hud.wind.textContent = S.mode === 'partida' ? quickWindLabel(wind)
+    : wind > 0 ? `Vent → ${(wind * 10).toFixed(0)}` : `← ${(-wind * 10).toFixed(0)} Vent`;
   if (!hud.wind.hidden) hud.wind.textContent += ' · Guia sense vent';
   renderPins();
 }
@@ -953,13 +964,10 @@ function toAim() {
     ? nextTarget(field.down(), S.pubilla)
     : 'Arrossega cap amunt i deixa anar';
   if (S.mode === 'campanya') {
-    hud.goal.hidden = !acceptat;
-    if (acceptat) {
-      const punts = partidaScore(S.partida);
-      const { objectiu } = previsio(camp, campGran);
-      const need = objectiu - punts;
-      hud.goal.textContent = need <= 0 ? `Encàrrec assolit (${punts}/${objectiu})`
-        : `Encàrrec · ${punts}/${objectiu} · ${need === 1 ? 'Falta 1 punt' : `Falten ${need} punts`}`;
+    hud.goal.hidden = encarrec === 'refusat';
+    if (!hud.goal.hidden) {
+      const { detall, fet, fallit } = progresEncarrec(previsio(camp, campGran), encarrec, S.partida);
+      hud.goal.textContent = (fet ? 'Assolit · ' : fallit ? 'Fallit · ' : '') + detall;
     }
   }
 

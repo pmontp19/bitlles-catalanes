@@ -1,5 +1,5 @@
-import { THROW_DISTANCE } from './constants';
-import { ALL_BITLLOTS, planFromSeed, type BitllotKind } from './rules';
+import { THROW_DISTANCE, TIRADES_PER_RONDA } from './constants';
+import { ALL_BITLLOTS, partidaScore, planFromSeed, type BitllotKind, type Partida } from './rules';
 
 export const veins = ['Mercè', 'Pau', 'Núria'];
 const estacions = ['Primavera', 'Estiu', 'Tardor', 'Hivern'];
@@ -87,6 +87,16 @@ export const diaDe = (jornada: number) => ((jornada - 1) % TEMPORADA) + 1;
 /** Es pot jugar al camp federat: comprat i sense deute. */
 export const potPistaGran = (c: Campanya) => c.pista && c.caixa >= 0;
 
+export type TriaEncarrec = 'punts' | 'especial' | 'refusat';
+
+function especialDe(i: number, premi: number) {
+  switch (i) {
+    case 0: return { tipus: 'neteja', text: 'Fes dues bitlles, normals o d’or, abans de fer llenya. A la segona ja tens el premi assegurat.', premi: premi + 7 } as const;
+    case 1: return { tipus: 'estalvi', text: 'Estalvia 2 bitllots fent bitlla abans del tercer tir', premi: premi + 6 } as const;
+    default: return { tipus: 'or', text: 'Fes una bitlla d’or deixant només la pubilla dreta', premi: premi + 10 } as const;
+  }
+}
+
 export function previsio(c: Campanya, gran = false) {
   const i = (c.jornada - 1) % veins.length;
   const e = Math.floor((c.jornada - 1) / 2) % 4;
@@ -99,7 +109,7 @@ export function previsio(c: Campanya, gran = false) {
   const llenya = [2,1,3,5][e], menjar = [3,2,3,4][e];
   const interes = c.caixa < 0 ? INTERES : 0;
   const pla = planFromSeed(1979 + c.jornada, [0,.15,.35,.55][e]);
-  return { i, estacio: estacions[e], federat, distancia, objectiu, premi, llenya, menjar, interes, pla };
+  return { i, especial: especialDe(i, premi), estacio: estacions[e], federat, distancia, objectiu, premi, llenya, menjar, interes, pla };
 }
 
 export function compra(c: Campanya, tria: BitllotKind | 'llenya' | 'pista') {
@@ -118,10 +128,63 @@ export function compra(c: Campanya, tria: BitllotKind | 'llenya' | 'pista') {
   return next;
 }
 
+export function progresEncarrec(oferta: ReturnType<typeof previsio>, tria: TriaEncarrec, p: Partida) {
+  const { especial, objectiu } = oferta;
+  const punts = partidaScore(p);
+  const restants = TIRADES_PER_RONDA - p.results.length;
+  if (tria === 'refusat') return { detall: `${punts} punts`, fet: false, fallit: false };
+  const tipus = tria === 'especial' ? especial.tipus : tria;
+  let detall = `${punts}/${objectiu} punts`;
+  let fet = punts >= objectiu;
+  let fallit = false;
+  if (tipus === 'neteja') {
+    // Només compta el que passa fins a la segona bitlla o la primera llenya.
+    let n = 0;
+    for (const r of p.results) {
+      if (r.knocked === 6) { fallit = true; break; }
+      if (r.knocked === 5) n++;
+      if (n === 2) break;
+    }
+    fet = n === 2;
+    detall = fet ? '2/2 bitlles' : `${n}/2 bitlles · ${fallit ? 'Has fet llenya' : 'Sense llenya'}`;
+    fallit ||= n + restants < 2;
+  } else if (tipus === 'estalvi') {
+    const n = p.results.reduce((sum, r) => sum + r.saved, 0);
+    detall = `${n}/2 bitllots estalviats`;
+    fet = n >= 2;
+  } else if (tipus === 'or') {
+    fet = p.results.some(r => r.bitllaOr);
+    detall = `${Number(fet)}/1 bitlla d’or`;
+  }
+  return { detall, fet, fallit: fallit || (!fet && restants === 0) };
+}
+
+/** Els simuladors de puntuació només necessiten el total per a l’encàrrec ordinari. */
 export function balanc(c: Campanya, acceptat: boolean, punts: number, usos: BitllotKind[], gran = false) {
+  const oferta = previsio(c, gran);
+  return tancaJornada(c, usos, oferta, {
+    acceptat, punts, premi: oferta.premi, fet: acceptat && punts >= oferta.objectiu,
+    detall: acceptat ? `${punts}/${oferta.objectiu} punts` : `${punts} punts`,
+  });
+}
+
+export function balancPartida(c: Campanya, tria: TriaEncarrec, p: Partida, usos: BitllotKind[], gran = false) {
+  if (p.results.length !== TIRADES_PER_RONDA) throw new Error('Jornada incompleta');
+  const oferta = previsio(c, gran);
+  const { fet, detall } = progresEncarrec(oferta, tria, p);
+  const punts = partidaScore(p);
+  return tancaJornada(c, usos, oferta, {
+    acceptat: tria !== 'refusat', punts, fet,
+    premi: tria === 'especial' ? oferta.especial.premi : oferta.premi,
+    detall: tria === 'especial' ? `${detall} · ${punts} punts` : detall,
+  });
+}
+
+function tancaJornada(c: Campanya, usos: BitllotKind[], oferta: ReturnType<typeof previsio>,
+  resultat: { acceptat: boolean; punts: number; premi: number; fet: boolean; detall: string }) {
   const next = structuredClone(c);
-  const { i, federat, objectiu, premi, llenya, menjar, interes } = previsio(c, gran);
-  const fet = acceptat && punts >= objectiu;
+  const { acceptat, punts, premi, fet, detall } = resultat;
+  const { i, federat, llenya, menjar, interes } = oferta;
   const v = next.veins[i];
   const abans = c.veins[i];
   v.confianca = limita(v.confianca + (fet ? 12 : acceptat ? -10 : -4));
@@ -147,7 +210,7 @@ export function balanc(c: Campanya, acceptat: boolean, punts: number, usos: Bitl
   next.jornada++;
   const causa = !acceptat ? 'Encàrrec refusat' : fet ? 'Encàrrec complert' : 'Objectiu fallit';
   const anotacio = 'J' + c.jornada + ' · ' + veins[i] + (federat ? ' · camp federat' : '') + ' · ' + causa +
-    ' (' + punts + '/' + objectiu + '). Confiança ' + abans.confianca + ' → ' + v.confianca +
+    ' (' + detall + '). Confiança ' + abans.confianca + ' → ' + v.confianca +
     ', temor ' + abans.temor + ' → ' + v.temor + '. Ingressos ' + ingressos + ' (material +' + bonus +
     ', encàrrec +' + (fet ? premi : 0) + '), despeses ' + cost + (perdut ? ' (aposta perduda ' + perdut + ')' : '') + (interes ? ' (interès del deute ' + interes + ')' : '') +
     '. Caixa ' + next.caixa + '.' +

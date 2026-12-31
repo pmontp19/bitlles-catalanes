@@ -122,17 +122,20 @@ export const LESSONS: Lesson[] = [
   {
     id: 'bitllot',
     title: 'Tria el bitllot',
-    intro: 'A baix tens el bastidor amb els bitllots de la tirada. Cada un es comporta diferent: l\'alzina pesa i arrasa, el boix és lleuger i rebota, el de cinta dona més control i el torçat fa més efecte. Toca\'n un per triar-lo abans de llançar.',
-    goal: 'Tria el boix al bastidor i llança\'l',
+    intro: 'Tens l’alzina a la mà. Toca un altre bitllot al bastidor de baix. El boix és lleuger i rebota. Amb el de cinta pots afinar més la punteria.',
+    goal: 'Canvia de bitllot i tomba almenys una bitlla',
     distance: 8,
     present: ALL,
     pubilla: null,
     bitllots: ['alzina', 'boix', 'cinta'],
     pointRack: true,
     oneShot: true,
-    check: (s) => s.kinds[0] === 'boix',
-    success: 'Ja saps canviar de bitllot.',
-    fail: 'Has llançat un altre bitllot. Abans de llançar, toca el de boix al bastidor de baix.',
+    check: (s) => (s.kinds[0] === 'boix' || s.kinds[0] === 'cinta') && newlyDown(s) > 0,
+    success: 'Has canviat de bitllot i has fet diana!',
+    fail(s) {
+      if (s.kinds[0] === 'alzina') return 'Has llançat l’alzina. Toca el boix o el de cinta abans de llançar.';
+      return powerHint(s, this.distance) ?? 'Has canviat de bitllot. Ara fes passar la guia pel mig de la plantada.';
+    },
   },
   {
     id: 'deixan-una',
@@ -151,14 +154,16 @@ export const LESSONS: Lesson[] = [
     id: 'pubilla',
     title: 'La pubilla',
     intro: 'Això és propi del joc: a cada tirada hi ha una bitlla coronada, la pubilla. Si fas bitlla i la que queda dreta és ella, és una bitlla d\'or i val el doble.',
-    goal: 'Tomba les del mig i deixa la pubilla dreta',
+    goal: 'Tomba les dues de la dreta i salva la pubilla',
     distance: 8,
-    present: [false, true, true, false, true, false],
-    pubilla: 2,
+    present: [false, true, true, false, false, true],
+    pubilla: 1,
     bitllots: ['cinta', 'cinta', 'cinta'],
-    check: (s) => s.down.filter(Boolean).length === 5 && !s.down[2],
+    check: (s) => s.down.filter(Boolean).length === 5 && s.pubilla !== null && !s.down[s.pubilla],
     success: 'Bitlla d\'or! 20 punts.',
-    fail: 'La pubilla ha de quedar dreta i la resta, tombades.',
+    fail: (s) => s.pubilla !== null && s.down[s.pubilla]
+      ? 'Ha caigut la pubilla del mig. Inclina el gest cap a la dreta perquè la guia passi només per les dues de la dreta.'
+      : 'Has salvat la pubilla. Ara apunta a les bitlles que queden a la dreta.',
   },
   {
     id: 'tria',

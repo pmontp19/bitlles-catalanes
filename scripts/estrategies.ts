@@ -10,7 +10,7 @@ const TIRADES = {
   11.5: { hist: [10, 7, 17.75, 13.25, 21.75, 24.75, 7], aviat: 20 },
 } as const;
 
-function jugaJornada(distancia: 9.5 | 11.5, ma: BitllotKind[], pubilles: number[], r: () => number) {
+export function jugaJornada(distancia: 9.5 | 11.5, ma: BitllotKind[], pubilles: number[], r: () => number) {
   const { hist, aviat } = TIRADES[distancia];
   let p = newPartida();
   const usos: BitllotKind[] = [];
@@ -24,7 +24,7 @@ function jugaJornada(distancia: 9.5 | 11.5, ma: BitllotKind[], pubilles: number[
     p = pushResult(p, scoreTirada(down, pubilles[t], used, p.nextMultiplier));
     usos.push(...ma.slice(0, used));
   }
-  return { punts: partidaScore(p), usos };
+  return { partida: p, punts: partidaScore(p), usos };
 }
 
 export type Estrategia = {

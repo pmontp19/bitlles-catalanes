@@ -10,7 +10,7 @@ Bitlles catalanes en 3D per al mòbil. Tomba'n cinc i deixa'n una dreta: val 10 
 
 Al menú, obre **Hora i temps**. Tria una vista de la pista, la pèrgola, la xurreria o el passeig. Canvia l’hora i el cel per veure’n el resultat. **Aplica** desa les dues preferències en aquest navegador. **Cancel·la** recupera les anteriors. La vista només serveix per explorar l’entorn. Durant la partida torna la càmera de tir.
 
-Les condicions són simulades i visuals. El vent de la campanya i de la plantada diària segueix les regles de cada mode. Pots compartir una combinació afegint `?hora=nit&temps=pluja` a l’adreça del joc. Els paràmetres de l’adreça tenen prioritat quan es carrega la pàgina.
+Les condicions són simulades i visuals. El vent de la partida ràpida, de la campanya i de la plantada diària segueix les regles de cada mode. Pots compartir una combinació afegint `?hora=nit&temps=pluja` a l’adreça del joc. Els paràmetres de l’adreça tenen prioritat quan es carrega la pàgina.
 
 | Paràmetre | Valors |
 |---|---|
@@ -19,11 +19,19 @@ Les condicions són simulades i visuals. El vent de la campanya i de la plantada
 
 ## Campanya de Vilanova
 
-Tria **Campanya de Vilanova** al menú. Cada jornada jugues tres tirades i un veí et fa un encàrrec. Abans de decidir veus què hi guanyes i què hi perds:
+Tria **Campanya de Vilanova** al menú. Cada jornada jugues tres tirades. Tria l’encàrrec de punts, l’especial del veí o juga sense aposta. Només cobres pel repte que has triat. La pantalla mostra el progrés i la crònica en desa el resultat.
+
+| Especial | Objectiu | Extra sobre el premi ordinari |
+|---|---|---|
+| Mercè | Fes dues bitlles, normals o d’or, abans de fer llenya. La segona assegura el premi. La tercera tirada continua sumant punts i ja no pots perdre el premi. | +7 ptes |
+| Pau | Estalvia almenys dos bitllots. Val una bitlla al primer llançament o dues al segon. També compta la darrera tirada. | +6 ptes |
+| Núria | Fes una bitlla d’or deixant dreta només la pubilla. | +10 ptes |
+
+Els reptes especials no demanen cap mínim de punts. Tots els encàrrecs tenen la mateixa aposta i els mateixos efectes sobre els veïns.
 
 | | Condició |
 |---|---|
-| Objectiu | 18 punts; 26 si el veí té 15 o més de temor |
+| Objectiu de punts | 18 punts, 26 si el veí té 15 o més de temor |
 | Si l’acceptes i el fas | +8 ptes (+10 amb 60 de confiança), confiança +12, temor −8 |
 | Si l’acceptes i falles | −6 ptes d’aposta, confiança −10, temor +20; des de la tercera jornada se n’assabenta un altre veí |
 | Si el refuses | sense premi ni aposta, confiança −4, temor −5 |
@@ -33,15 +41,30 @@ Tria **Campanya de Vilanova** al menú. Cada jornada jugues tres tirades i un ve
 
 **Deute.** Si comences una jornada amb la caixa en negatiu, pagues 2 ptes d’interès, no pots comprar i no pots jugar al camp federat. El deute no passa mai de 20 ptes i se salda complint encàrrecs.
 
-**Camp federat (11,5 m).** Costa 30 ptes, un sol cop, i demana 3 encàrrecs complerts. Cada jornada pots triar-lo: es demanen 3 punts menys i el premi és 6 ptes més alt. La partida ràpida i la plantada del dia continuen a 9,5 m.
+**Camp federat (11,5 m).** Costa 30 ptes, un sol cop, i demana 3 encàrrecs complerts. Cada jornada pots triar-lo: els objectius de punts baixen 3 punts i tots els premis pugen 6 ptes. La partida ràpida i la plantada del dia continuen a 9,5 m.
 
 **Llenya i bitllots.** Pots comprar llenya per a la jornada següent si preveus una pujada. Cada llançament desgasta el bitllot 8 punts. Si en fas servir un que ha començat la jornada per sota del 30%, perds la pesseta de prima. El taller el restaura per tres pessetes. El desgast no canvia mai la trajectòria.
 
 Les compres i les jornades acabades es desen al navegador, i els desats anteriors es conserven. Si surts a mitja jornada, la repetiràs amb el mateix vent i les mateixes pubilles. La campanya té un desat propi i no envia resultats al rànquing.
 
-`npm run sim:campanya` compara estratègies amb un jugador mitjà (les freqüències de `npm run sim`). `scripts/campanya.cjs` prova el flux al navegador.
+`npm run sim:campanya` compara estratègies per als encàrrecs ordinaris amb un jugador mitjà (les freqüències de `npm run sim`). `scripts/campanya.cjs` prova el flux al navegador.
 
 [Captures, referències i proves de Vilanova](docs/world-taste.md)
+
+`npm run sim:encarrecs` compara sis estratègies durant tres temporades a la plaça amb les mateixes tirades simulades per a cada estratègia. Per defecte són 1.000 campanyes i la bitlla supervivent és aleatòria. Amb `APUNTA=1 npm run sim:encarrecs`, la pubilla sobreviu en la meitat de les bitlles de mitjana. Són hipòtesis sense física ni vent. Els nets per oferta exclouen el jornal i les despeses.
+
+Per simular les tres temporades amb la física Rapier del joc, executa les dues variants amb les mateixes llavors:
+
+```sh
+FISICA=1 N=18 npm run sim:encarrecs
+FISICA=1 N=18 APUNTA=1 npm run sim:encarrecs
+```
+
+Amb física, el jugador apunta al centre de les bitlles dretes i compensa el vent indicat. Amb `APUNTA=1` exclou la pubilla de la punteria i se n’allunya. Els dos jugadors trien els tres bitllots menys gastats, llancen amb força 0,8 i corregeixen el tir segons les posicions després de cada cop. Només se simula l’error del gest. Rapier resol cada llançament i el joc en calcula els punts. Les sis estratègies econòmiques comparteixen les mateixes tirades a 9,5 m. Amb física, per defecte es juga una campanya. `INICI` indica la primera llavor i `NIVELL` tria l’error del gest (0 novell, 1 mitjà per defecte, 2 expert).
+
+**Tàctiques per encàrrec.** `N=12 NIVELL=1 npm run sim:tactiques` compara tres decisions a la plaça amb Rapier. Canvia a `NIVELL=2` per reduir l’error del gest. Cada jornada es prova l’encàrrec ordinari, l’especial amb els mateixos tirs i l’especial canviant la tàctica. El jugador de punts busca grups de bitlles i separa les dues últimes. Per a la Mercè busca control fins a la segona bitlla i després torna a jugar per punts. Amb `CONSERVA=1`, per a la Mercè juga per punts fins a fer dues bitlles i després tira curt encara que quedin sis bitlles dretes. Per al Pau intenta fer bitlla aviat. Per a la Núria protegeix la pubilla mentre li falta l’or.
+
+Cada parella comparteix la mà, el vent, les pubilles i l’error per llançament. Només la decisió ordinària passa a la jornada següent per mantenir la mateixa situació inicial. La columna `net` indica el premi menys les apostes perdudes per oferta i `caixa` el canvi mitjà de saldo de la jornada després de les compres. `JSON_OUTPUT=1` dona els resultats per jornada. Són models de joc, sense dades de jugadors humans.
 
 ## Com es juga
 
@@ -84,7 +107,7 @@ Mentre arrossegues, el bitllot que tens a la mà segueix el dit, s'inclina amb l
 
 - **Aprèn a jugar:** set lliçons jugables sobre el *control* del joc: llançar, apuntar, efecte, triar el bitllot al bastidor, deixar-ne una, la pubilla i el tria 3 de 4 amb els bitllots estalviats. El menú el proposa com a primera opció fins que l'acabes o el saltes.
 - **Les regles del joc:** llibret il·lustrat del reglament real (el joc, el material, la plantada, la tirada, la puntuació, bitlla tombada i la partida) i un qüestionari de cinc preguntes per posar-se a prova.
-- **Partida ràpida:** 9 tirades a 9,5 m.
+- **Partida ràpida:** 9 tirades a 9,5 m. La primera ronda és en calma. A la segona bufa un vent lateral constant durant les tres tirades i a la tercera canvia de sentit. La força del vent se sorteja per a cada ronda amb vent. Abans de triar els bitllots veus cap on bufa i amb quina força, de 0,8 a 3,1. La guia no inclou el vent: pots compensar-lo amb la punteria o l’efecte.
 - **Dos jugadors:** al mateix mòbil i per torns. Cadascú escriu el nom i juga 9 tirades, alternant-les, amb la mateixa pubilla i el mateix vent. Cada jugador tria el seu bitllot de banqueta i té el seu multiplicador de bitllots estalviats. Una targeta avisa quan s'ha de passar el mòbil, el marcador mostra els dos totals i l'acta final, les dues partides i el guanyador o l'empat. No compta per al rècord, la campanya ni la plantada del dia.
 - **Plantada del dia:** la mateixa pubilla i el mateix vent per a tothom, **un sol intent al dia** (canvia a mitjanit, hora de Catalunya). En acabar surt la posició al rànquing, que es veu en una pissarra, i es pot copiar el resultat per compartir-lo:
 

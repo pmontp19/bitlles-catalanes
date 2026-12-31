@@ -14,6 +14,8 @@
     "deploy": "npm run build && npm run deploy:cf",
     "deploy:cf": "wrangler d1 migrations apply bitlla --remote && wrangler deploy",
     "e2e": "node scripts/e2e.cjs",
+    "sim:tactiques": "node --import tsx scripts/sim-tactiques.ts",
+    "sim:encarrecs": "node --import tsx scripts/sim-encarrecs.ts",
     "sim:campanya": "node --import tsx scripts/sim-campanya.ts"
   },
   "dependencies": {
